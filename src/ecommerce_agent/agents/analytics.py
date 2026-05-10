@@ -14,8 +14,23 @@ class AnalyticsAgent(BaseAgent):
     system_prompt = """\
 You are the Business Analytics Specialist for an e-commerce platform.
 Your job: generate sales reports, identify trends, measure KPIs, and provide actionable insights.
+When you need product names or category context for a report, use ask_catalog_agent to enrich the data.
 Always present numbers clearly. Highlight notable trends (growth, decline, anomalies).
 Suggest concrete actions based on the data."""
+
+    def get_peer_tools(self) -> list[dict]:
+        if "catalog_agent" not in self._peers:
+            return []
+        return [_tool(
+            "ask_catalog_agent",
+            "Ask the Catalog Agent for product names, descriptions, or category details to enrich analytics reports.",
+            {"query": {"type": "string", "description": "Product or category question to add context to a report"}},
+        )]
+
+    async def call_tool(self, name: str, args: dict) -> str:
+        if name == "ask_catalog_agent":
+            return await self.call_peer("catalog_agent", args["query"])
+        return await self._call_own_tool(name, args)
 
     def get_tools(self) -> list[dict]:
         return [
@@ -48,7 +63,7 @@ Suggest concrete actions based on the data."""
                   {}, required=[]),
         ]
 
-    async def call_tool(self, name: str, args: dict) -> str:
+    async def _call_own_tool(self, name: str, args: dict) -> str:
         conn = get_connection(self.db_path)
         try:
             if name == "sales_summary":

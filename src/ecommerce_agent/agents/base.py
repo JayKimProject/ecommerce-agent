@@ -22,10 +22,35 @@ class BaseAgent(ABC):
         self._client = anthropic.AsyncAnthropic(
             api_key=api_key or os.environ.get("ANTHROPIC_API_KEY")
         )
+        self._peers: dict[str, "BaseAgent"] = {}
+        # Records every peer call made during the last process() run
+        self.peer_log: list[dict] = []
+
+    # ── Peer wiring ────────────────────────────────────────────────────────
+
+    def set_peers(self, peers: dict[str, "BaseAgent"]) -> None:
+        """Inject peer agent references so this agent can delegate directly."""
+        self._peers = peers
+
+    def get_peer_tools(self) -> list[dict]:
+        """Return Claude tool definitions for available peer agents.
+        Subclasses override this to expose specific peers as tools."""
+        return []
+
+    async def call_peer(self, agent_name: str, query: str) -> str:
+        """Call a peer agent by name and return its response as a string."""
+        peer = self._peers.get(agent_name)
+        if not peer:
+            return f"Peer agent '{agent_name}' is not wired to {self.name}."
+        logger.info("[%s] ──peer──▶ [%s]: %s", self.name, agent_name, query[:80])
+        self.peer_log.append({"from": self.name, "to": agent_name, "query": query})
+        return await peer.process(query)
+
+    # ── Core tool-use loop ─────────────────────────────────────────────────
 
     @abstractmethod
     def get_tools(self) -> list[dict]:
-        """Return Claude tool definitions for this agent."""
+        """Return Claude tool definitions for this agent's own tools."""
 
     @abstractmethod
     async def call_tool(self, name: str, arguments: dict) -> Any:
@@ -33,14 +58,17 @@ class BaseAgent(ABC):
 
     async def process(self, message: str) -> str:
         """Run the agentic tool-use loop and return a final text response."""
+        self.peer_log = []
         messages: list[dict] = [{"role": "user", "content": message}]
+        # Own tools + peer-agent tools merged for Claude
+        all_tools = self.get_tools() + self.get_peer_tools()
 
         while True:
             response = await self._client.messages.create(
                 model="claude-sonnet-4-6",
                 max_tokens=2048,
                 system=self.system_prompt,
-                tools=self.get_tools(),
+                tools=all_tools,
                 messages=messages,
             )
             messages.append({"role": "assistant", "content": response.content})

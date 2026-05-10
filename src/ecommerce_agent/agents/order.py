@@ -23,8 +23,31 @@ class OrderAgent(BaseAgent):
     system_prompt = """\
 You are the Order Processing Specialist for an e-commerce platform.
 Your job: create orders, track shipments, process cancellations and returns.
-Always confirm product availability before placing an order.
-Provide clear order summaries with itemized totals and delivery estimates."""
+Before placing any order, use ask_inventory_agent to verify stock and ask_catalog_agent
+to confirm product details. Provide clear order summaries with itemized totals and delivery estimates."""
+
+    def get_peer_tools(self) -> list[dict]:
+        tools = []
+        if "inventory_agent" in self._peers:
+            tools.append(_tool(
+                "ask_inventory_agent",
+                "Ask the Inventory Agent to check stock levels before placing an order.",
+                {"query": {"type": "string", "description": "Stock check question, e.g. 'Is PROD001 in stock? How many units?'"}},
+            ))
+        if "catalog_agent" in self._peers:
+            tools.append(_tool(
+                "ask_catalog_agent",
+                "Ask the Catalog Agent to verify product details, pricing, or promotions.",
+                {"query": {"type": "string", "description": "Product detail question"}},
+            ))
+        return tools
+
+    async def call_tool(self, name: str, args: dict) -> str:
+        if name == "ask_inventory_agent":
+            return await self.call_peer("inventory_agent", args["query"])
+        if name == "ask_catalog_agent":
+            return await self.call_peer("catalog_agent", args["query"])
+        return await self._call_own_tool(name, args)
 
     def get_tools(self) -> list[dict]:
         return [
@@ -55,7 +78,7 @@ Provide clear order summaries with itemized totals and delivery estimates."""
                    "reason": {"type": "string"}}),
         ]
 
-    async def call_tool(self, name: str, args: dict) -> str:
+    async def _call_own_tool(self, name: str, args: dict) -> str:
         conn = get_connection(self.db_path)
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         try:

@@ -88,7 +88,30 @@ class Orchestrator:
             "marketing_agent":        MarketingAgent(db_path, key),
             "analytics_agent":        AnalyticsAgent(db_path, key),
         }
-        self.routing_log: list[dict] = []   # track which agents were called
+        self._wire_peers()
+        self.routing_log: list[dict] = []
+
+    def _wire_peers(self) -> None:
+        """Inject direct peer references so agents can call each other without
+        going through the orchestrator."""
+        a = self._agents
+        # Order Agent verifies stock + product details before placing an order
+        a["order_agent"].set_peers({
+            "inventory_agent": a["inventory_agent"],
+            "catalog_agent":   a["catalog_agent"],
+        })
+        # Customer Service fetches live order status directly from Order Agent
+        a["customer_service_agent"].set_peers({
+            "order_agent": a["order_agent"],
+        })
+        # Analytics enriches reports with product/category metadata from Catalog
+        a["analytics_agent"].set_peers({
+            "catalog_agent": a["catalog_agent"],
+        })
+        # Marketing grounds campaigns in real sales data from Analytics
+        a["marketing_agent"].set_peers({
+            "analytics_agent": a["analytics_agent"],
+        })
 
     async def _call_specialist(self, agent_name: str, query: str) -> str:
         agent = self._agents.get(agent_name)
@@ -96,7 +119,15 @@ class Orchestrator:
             return f"Unknown agent: {agent_name}"
         logger.info("→ %s: %s", agent_name, query[:80])
         self.routing_log.append({"agent": agent_name, "query": query})
-        return await agent.process(query)
+        result = await agent.process(query)
+        # Bubble up any peer-to-peer calls the specialist made
+        for peer_call in agent.peer_log:
+            self.routing_log.append({
+                "agent": f"  {peer_call['from']} ──▶ {peer_call['to']}",
+                "query": peer_call["query"],
+                "peer": True,
+            })
+        return result
 
     async def chat(self, user_message: str) -> tuple[str, list[dict]]:
         """

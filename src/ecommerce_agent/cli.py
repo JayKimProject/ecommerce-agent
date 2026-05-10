@@ -82,13 +82,17 @@ def chat(db: str, api_key: Optional[str]) -> None:
             with console.status("[dim]Thinking…[/dim]", spinner="dots"):
                 response, log = await orch.chat(user_input)
 
-            # Show routing
+            # Show routing — distinguish orchestrator routes from peer calls
             if log:
-                agents_str = " → ".join(
-                    f"[{AGENT_COLORS.get(e['agent'], 'white')}]{AGENT_EMOJI.get(e['agent'], '🤖')} {e['agent']}[/]"
-                    for e in log
-                )
-                console.print(f"[dim]Routed to:[/dim] {agents_str}")
+                for entry in log:
+                    if entry.get("peer"):
+                        # Peer-to-peer call made inside a specialist agent
+                        console.print(f"  [dim]peer ──▶ {entry['agent'].strip()}[/dim]")
+                    else:
+                        name = entry["agent"]
+                        color = AGENT_COLORS.get(name, "white")
+                        emoji = AGENT_EMOJI.get(name, "🤖")
+                        console.print(f"[dim]Orchestrator ──▶[/dim] [{color}]{emoji} {name}[/]")
 
             console.print(Panel(Markdown(response), border_style="green", padding=(0, 1)))
             console.print()
@@ -132,11 +136,13 @@ def demo(db: str) -> None:
             with console.status("[dim]…[/dim]", spinner="dots"):
                 response, log = await orch.chat(question)
             if log:
-                agents_str = " → ".join(
-                    f"[{AGENT_COLORS.get(e['agent'],'white')}]{e['agent']}[/]"
-                    for e in log
-                )
-                console.print(f"[dim]Agents:[/dim] {agents_str}")
+                for entry in log:
+                    if entry.get("peer"):
+                        console.print(f"  [dim]peer ──▶ {entry['agent'].strip()}[/dim]")
+                    else:
+                        name = entry["agent"]
+                        color = AGENT_COLORS.get(name, "white")
+                        console.print(f"[dim]Orch ──▶[/dim] [{color}]{name}[/]")
             console.print(Panel(Markdown(response), border_style="green"))
             console.print()
 

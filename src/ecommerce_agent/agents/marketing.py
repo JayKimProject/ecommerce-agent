@@ -15,8 +15,23 @@ class MarketingAgent(BaseAgent):
     system_prompt = """\
 You are the Marketing & Promotions Specialist for an e-commerce platform.
 Your job: create compelling promotions, write persuasive product descriptions, and design campaigns.
-Write in an engaging, benefit-focused style. Highlight value, urgency, and customer benefits.
-Use concrete numbers and specifics whenever possible."""
+Before writing copy or planning campaigns, use ask_analytics_agent to get real sales data — top sellers,
+revenue by category, and trends. Ground every recommendation in actual numbers.
+Write in an engaging, benefit-focused style. Highlight value, urgency, and customer benefits."""
+
+    def get_peer_tools(self) -> list[dict]:
+        if "analytics_agent" not in self._peers:
+            return []
+        return [_tool(
+            "ask_analytics_agent",
+            "Ask the Analytics Agent for real sales data — top sellers, revenue trends, category performance — to inform marketing decisions.",
+            {"query": {"type": "string", "description": "Analytics question, e.g. 'What are the top 5 products by revenue this month?'"}},
+        )]
+
+    async def call_tool(self, name: str, args: dict) -> str:
+        if name == "ask_analytics_agent":
+            return await self.call_peer("analytics_agent", args["query"])
+        return await self._call_own_tool(name, args)
 
     def get_tools(self) -> list[dict]:
         return [
@@ -44,7 +59,7 @@ Use concrete numbers and specifics whenever possible."""
                   {}, required=[]),
         ]
 
-    async def call_tool(self, name: str, args: dict) -> str:
+    async def _call_own_tool(self, name: str, args: dict) -> str:
         conn = get_connection(self.db_path)
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         today = now[:10]

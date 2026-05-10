@@ -26,8 +26,23 @@ class CustomerServiceAgent(BaseAgent):
     system_prompt = """\
 You are a Customer Service Representative for an e-commerce platform.
 Your job: resolve customer issues empathetically, answer FAQs, process refunds, and manage support tickets.
+When a customer mentions an order, use ask_order_agent to fetch the latest order details directly.
 Always acknowledge the customer's frustration when applicable. Be warm, professional, and solution-focused.
 Offer concrete next steps and timelines for every issue."""
+
+    def get_peer_tools(self) -> list[dict]:
+        if "order_agent" not in self._peers:
+            return []
+        return [_tool(
+            "ask_order_agent",
+            "Ask the Order Agent for live order status, tracking, or to initiate a cancellation/return on the customer's behalf.",
+            {"query": {"type": "string", "description": "Order-related question or action, e.g. 'Get details for ORD001' or 'Cancel order ORD004'"}},
+        )]
+
+    async def call_tool(self, name: str, args: dict) -> str:
+        if name == "ask_order_agent":
+            return await self.call_peer("order_agent", args["query"])
+        return await self._call_own_tool(name, args)
 
     def get_tools(self) -> list[dict]:
         return [
@@ -61,7 +76,7 @@ Offer concrete next steps and timelines for every issue."""
                    "reason":   {"type": "string"}}),
         ]
 
-    async def call_tool(self, name: str, args: dict) -> str:
+    async def _call_own_tool(self, name: str, args: dict) -> str:
         conn = get_connection(self.db_path)
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         try:

@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ecommerce-agent"
+version = "0.1.0"
+description = "Multi-agent e-commerce platform powered by Claude. Seven cooperating AI agents handle catalog, inventory, orders, customer service, marketing, and analytics."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Jay Kim", email = "jkim@axiomcloud.ai" }]
+keywords = ["ai", "agent", "multi-agent", "ecommerce", "claude", "anthropic"]
+
+dependencies = [
+    "anthropic>=0.40.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "click>=8.1.0",
+    "rich>=13.0.0",
+    "pydantic>=2.10.0",
+    "python-dotenv>=1.0.0",
+    "httpx>=0.28.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0", "pytest-asyncio>=0.24.0", "httpx>=0.28.0"]
+
+[project.scripts]
+ecommerce-agent = "ecommerce_agent.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

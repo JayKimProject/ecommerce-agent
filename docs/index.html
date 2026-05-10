@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Commerce Multi-Agent Platform</title>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{--bg:#0d1117;--surface:#161b22;--border:#30363d;--blue:#58a6ff;--green:#3fb950;--purple:#bc8cff;--orange:#f0883e;--red:#f85149;--text:#e6edf3;--muted:#8b949e;--r:8px}
+    body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;line-height:1.6}
+    a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+    header{max-width:960px;margin:0 auto;padding:72px 24px 40px;text-align:center}
+    .badges{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:28px}
+    .badge{display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:600;border:1px solid var(--border);background:var(--surface)}
+    .badge.blue{border-color:#388bfd55;color:var(--blue)}.badge.green{border-color:#238636;color:var(--green)}.badge.purple{border-color:#8b5cf655;color:var(--purple)}.badge.orange{border-color:#d29922;color:var(--orange)}
+    h1{font-size:clamp(2rem,5vw,3rem);font-weight:700;line-height:1.2;margin-bottom:16px}
+    .sub{font-size:1.1rem;color:var(--muted);max-width:600px;margin:0 auto 36px}
+    .cta{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+    .btn{display:inline-flex;align-items:center;gap:8px;padding:10px 22px;border-radius:var(--r);font-size:15px;font-weight:600;transition:opacity .15s}
+    .btn:hover{opacity:.85;text-decoration:none}
+    .btn-p{background:var(--blue);color:#0d1117}.btn-s{background:var(--surface);color:var(--text);border:1px solid var(--border)}
+    main{max-width:960px;margin:0 auto;padding:0 24px 80px}
+    .section{margin:48px 0 24px;font-size:1.4rem;font-weight:700}
+    /* agent grid */
+    .agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-bottom:48px}
+    .agent-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:18px}
+    .agent-header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+    .agent-icon{font-size:1.4rem}
+    .agent-name{font-weight:700;font-size:.95rem}
+    .agent-role{font-size:12px;color:var(--muted);margin-bottom:8px}
+    .agent-tools{font-size:12px;color:var(--muted)}
+    .agent-tools code{font-size:11px;color:var(--blue);background:#388bfd18;padding:1px 5px;border-radius:3px;font-family:"SF Mono","Fira Code",monospace}
+    /* flow diagram */
+    .flow{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:28px 32px;margin:48px 0;overflow-x:auto}
+    .flow-title{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:16px}
+    .flow pre{font-family:"SF Mono","Fira Code",Consolas,monospace;font-size:13px;line-height:1.8;color:var(--text)}
+    /* terminal */
+    .terminal{background:#010409;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-bottom:32px}
+    .term-bar{background:#21262d;padding:10px 16px;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px}
+    .dot{width:12px;height:12px;border-radius:50%}
+    .dot-r{background:#f85149}.dot-y{background:#f0883e}.dot-g{background:#3fb950}
+    .terminal pre{padding:20px;font-family:"SF Mono","Fira Code",Consolas,monospace;font-size:13px;line-height:1.7;overflow-x:auto}
+    .p{color:#58a6ff}.g{color:#3fb950}.y{color:#f0883e}.m{color:#bc8cff}.d{color:#8b949e}
+    /* api table */
+    table{width:100%;border-collapse:collapse;margin-bottom:48px;font-size:14px}
+    th{text-align:left;padding:10px 14px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+    td{padding:10px 14px;border-bottom:1px solid var(--border)}
+    tr:last-child td{border-bottom:none}
+    td code{font-family:"SF Mono","Fira Code",monospace;font-size:12px;color:var(--blue);background:#388bfd18;padding:2px 6px;border-radius:4px}
+    footer{text-align:center;padding:32px 24px;border-top:1px solid var(--border);color:var(--muted);font-size:14px}
+    footer a{color:var(--muted)}footer a:hover{color:var(--text)}
+  </style>
+</head>
+<body>
+<header>
+  <div class="badges">
+    <span class="badge green">● Python 3.10+</span>
+    <span class="badge blue">7 Agents</span>
+    <span class="badge purple">Claude Sonnet</span>
+    <span class="badge orange">SQLite · FastAPI</span>
+  </div>
+  <h1>E-Commerce<br>Multi-Agent Platform</h1>
+  <p class="sub">Seven cooperating Claude AI agents running a complete e-commerce operation — catalog, inventory, orders, support, marketing, and analytics.</p>
+  <div class="cta">
+    <a class="btn btn-p" href="https://github.com/JayKimProject/ecommerce-agent">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.484 2 12.021c0 4.428 2.865 8.184 6.839 9.504.5.092.682-.217.682-.483 0-.237-.009-.868-.013-1.703-2.782.605-3.369-1.342-3.369-1.342-.454-1.156-1.11-1.463-1.11-1.463-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482C19.138 20.2 22 16.447 22 12.021 22 6.484 17.523 2 12 2z"/></svg>
+      View on GitHub
+    </a>
+    <a class="btn btn-s" href="https://jaykimproject.github.io">More projects</a>
+  </div>
+</header>
+<main>
+
+  <h2 class="section">The 7 Agents</h2>
+  <div class="agents">
+    <div class="agent-card">
+      <div class="agent-header"><span class="agent-icon">🎯</span><span class="agent-name">Orchestrator</span></div>
+      <div class="agent-role">Multi-Agent Coordinator</div>
+      <div class="agent-tools">Routes every request to specialist agents and synthesises multi-agent responses into one clear answer.</div>
+    </div>
+    <div class="agent-card">
+      <div class="agent-header"><span class="agent-icon">📦</span><span class="agent-name">Catalog Agent</span></div>
+      <div class="agent-role">Product Catalog Specialist</div>
+      <div class="agent-tools"><code>search_products</code> <code>get_product</code> <code>get_recommendations</code> <code>get_active_promotions</code></div>
+    </div>
+    <div class="agent-card">
+      <div class="agent-header"><span class="agent-icon">📊</span><span class="agent-name">Inventory Agent</span></div>
+      <div class="agent-role">Inventory Manager</div>
+      <div class="agent-tools"><code>check_stock</code> <code>update_stock</code> <code>get_low_stock_alerts</code> <code>get_full_inventory</code></div>
+    </div>
+    <div class="agent-card">
+      <div class="agent-header"><span class="agent-icon">🛒</span><span class="agent-name">Order Agent</span></div>
+      <div class="agent-role">Order Processing Specialist</div>
+      <div class="agent-tools"><code>create_order</code> <code>track_order</code> <code>cancel_order</code> <code>process_return</code></div>
+    </div>
+    <div class="agent-card">
+      <div class="agent-header"><span class="agent-icon">💬</span><span class="agent-name">Customer Service</span></div>
+      <div class="agent-role">Customer Service Representative</div>
+      <div class="agent-tools"><code>create_ticket</code> <code>issue_refund</code> <code>get_faq</code> <code>resolve_ticket</code></div>
+    </div>
+    <div class="agent-card">
+      <div class="agent-header"><span class="agent-icon">📣</span><span class="agent-name">Marketing Agent</span></div>
+      <div class="agent-role">Marketing &amp; Promotions Specialist</div>
+      <div class="agent-tools"><code>create_promotion</code> <code>get_top_sellers</code> <code>category_performance</code></div>
+    </div>
+    <div class="agent-card">
+      <div class="agent-header"><span class="agent-icon">📈</span><span class="agent-name">Analytics Agent</span></div>
+      <div class="agent-role">Business Analytics Specialist</div>
+      <div class="agent-tools"><code>sales_summary</code> <code>top_products</code> <code>revenue_by_category</code> <code>customer_lifetime_value</code></div>
+    </div>
+  </div>
+
+  <div class="flow">
+    <div class="flow-title">Multi-Agent Flow</div>
+    <pre>User (CLI / HTTP POST /chat)
+      │
+      ▼
+ 🎯 Orchestrator  ──  claude-sonnet-4-6  ──  specialist agents as tools
+      │
+ ┌────┴──────────────────────────────────────────┐
+ ▼         ▼          ▼          ▼        ▼       ▼
+📦       📊         🛒         💬       📣      📈
+Catalog  Inventory  Order   Customer  Marketing Analytics
+ Agent    Agent     Agent   Service    Agent     Agent
+         └──────────────────────────────────────────┘
+                              │
+                         SQLite store.db
+              (products · orders · inventory · customers
+               support_tickets · promotions)</pre>
+  </div>
+
+  <h2 class="section">Demo</h2>
+  <div class="terminal">
+    <div class="term-bar"><span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span> terminal</div>
+    <pre>$ ecommerce-agent chat
+
+<span class="p">You ></span> What gaming laptops do you have under $800?
+
+<span class="d">Routed to:</span> <span class="g">📦 catalog_agent</span>
+
+<span class="g">We have 2 gaming laptops under $800:</span>
+
+<span class="g">1. Acer Nitro 5 — $599.99 (8 in stock)</span>
+<span class="g">   RTX 3050, 8GB RAM, 256GB SSD</span>
+
+<span class="g">2. ASUS TUF Gaming F15 — $749.99 (5 in stock)</span>
+<span class="g">   RTX 3060, 16GB RAM, 512GB SSD</span>
+
+<span class="y">🎉 Summer Electronics Sale: 15% off! Prices: $509 / $637</span>
+
+<span class="p">You ></span> Order 1 ASUS laptop for customer CUST002
+
+<span class="d">Routed to:</span> <span class="g">📦 catalog_agent</span> → <span class="y">📊 inventory_agent</span> → <span class="m">🛒 order_agent</span>
+
+<span class="g">Order ORDABC123 created!</span>
+<span class="g">• 1× ASUS TUF Gaming F15 @ $749.99</span>
+<span class="g">• Estimated delivery: 3–5 business days</span>
+
+<span class="p">You ></span> Show me this month's top 3 products and total revenue
+
+<span class="d">Routed to:</span> <span class="p">📈 analytics_agent</span>
+
+<span class="g">Top sellers: Sony WH-1000XM5 · ASUS TUF F15 · Dyson V15</span>
+<span class="g">Total revenue: $5,842.88 across 9 completed orders</span></pre>
+  </div>
+
+  <h2 class="section">REST API</h2>
+  <table>
+    <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>POST</code></td><td><code>/chat</code></td><td>Natural-language chat — orchestrator routes to agents</td></tr>
+      <tr><td><code>GET</code></td><td><code>/products</code></td><td>Product catalog with search &amp; filter</td></tr>
+      <tr><td><code>GET</code></td><td><code>/products/{id}</code></td><td>Product detail + live stock</td></tr>
+      <tr><td><code>GET</code></td><td><code>/orders/{id}</code></td><td>Order status &amp; line items</td></tr>
+      <tr><td><code>GET</code></td><td><code>/analytics/dashboard</code></td><td>KPIs, top products, low-stock alerts</td></tr>
+      <tr><td><code>GET</code></td><td><code>/promotions</code></td><td>Active promotions</td></tr>
+      <tr><td><code>GET</code></td><td><code>/docs</code></td><td>Swagger UI</td></tr>
+    </tbody>
+  </table>
+
+</main>
+<footer>
+  Built by <a href="https://jaykimproject.github.io" target="_blank">Jay Kim</a> ·
+  <a href="https://github.com/JayKimProject/ecommerce-agent" target="_blank">GitHub</a> ·
+  MIT License
+</footer>
+</body>
+</html>

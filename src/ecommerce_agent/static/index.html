@@ -338,7 +338,7 @@ $("view-chat").addEventListener("click", () => showView(true));
 
 function askAbout(p) {
   const box = $("message");
-  const question = `Tell me about ${p.name.replace(/^the /i, "")}.`;
+  const question = `Tell me about ${p.name}.`;
   const draft = box.value.trim();
   // Never throw away something the shopper typed
   box.value = !draft || draft === lastPrefill ? question : `${draft}\n${question}`.slice(0, box.maxLength);

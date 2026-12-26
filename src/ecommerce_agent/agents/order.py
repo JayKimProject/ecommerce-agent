@@ -4,9 +4,10 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from ..database import get_connection
+from ..database import active_promotions, get_connection, refundable_amount
 from .base import BaseAgent, _tool
 
 _STATUS_ETA = {
@@ -17,6 +18,12 @@ _STATUS_ETA = {
 }
 
 
+def _discounted(price: float, percent: float) -> float:
+    """Unit price after a percentage discount, rounded to the cent."""
+    amount = Decimal(str(price)) * (100 - Decimal(str(percent))) / 100
+    return float(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 class OrderAgent(BaseAgent):
     name = "order_agent"
     role = "Order Processing Specialist"
@@ -24,7 +31,8 @@ class OrderAgent(BaseAgent):
 You are the Order Processing Specialist for an e-commerce platform.
 Your job: create orders, track shipments, process cancellations and returns.
 Before placing any order, use ask_inventory_agent to verify stock and ask_catalog_agent
-to confirm product details. Provide clear order summaries with itemized totals and delivery estimates."""
+to confirm product details. create_order applies active promotions automatically, so report the
+prices and total it returns and never discount them again. Provide clear order summaries with itemized totals and delivery estimates."""
 
     def get_peer_tools(self) -> list[dict]:
         tools = []
@@ -52,7 +60,7 @@ to confirm product details. Provide clear order summaries with itemized totals a
     def get_tools(self) -> list[dict]:
         return [
             _tool("create_order",
-                  "Place a new order for a customer.",
+                  "Place a new order for a customer. Active promotions are applied automatically.",
                   {"customer_id": {"type": "string"},
                    "items": {"type": "array",
                              "items": {"type": "object",
@@ -83,6 +91,19 @@ to confirm product details. Provide clear order summaries with itemized totals a
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         try:
             if name == "create_order":
+                # Merge repeated products so stock is checked against the full quantity
+                quantities: dict[str, int] = {}
+                for item in args["items"]:
+                    qty = item["quantity"]
+                    if type(qty) is not int or qty < 1:
+                        return json.dumps({"error": f"Quantity for {item['product_id']} must be a whole number of at least 1"})
+                    quantities[item["product_id"]] = quantities.get(item["product_id"], 0) + qty
+                if not quantities:
+                    return json.dumps({"error": "An order needs at least one item"})
+
+                # Hold the write lock from the stock check until the order is saved
+                conn.execute("BEGIN IMMEDIATE")
+
                 # Validate customer
                 customer = conn.execute(
                     "SELECT id, name FROM customers WHERE id = ?", (args["customer_id"],)
@@ -91,22 +112,32 @@ to confirm product details. Provide clear order summaries with itemized totals a
                     return json.dumps({"error": f"Customer {args['customer_id']} not found"})
 
                 # Validate and price items
+                promotions = active_promotions(conn)
                 order_items = []
-                total = 0.0
-                for item in args["items"]:
+                for pid, qty in quantities.items():
                     prod = conn.execute(
-                        "SELECT id, name, price FROM products WHERE id = ? AND is_active = 1",
-                        (item["product_id"],),
+                        "SELECT id, category_id, name, price FROM products WHERE id = ? AND is_active = 1",
+                        (pid,),
                     ).fetchone()
                     if not prod:
-                        return json.dumps({"error": f"Product {item['product_id']} not found"})
+                        return json.dumps({"error": f"Product {pid} not found"})
                     stock = conn.execute(
-                        "SELECT quantity FROM inventory WHERE product_id = ?", (item["product_id"],)
+                        "SELECT quantity FROM inventory WHERE product_id = ?", (pid,)
                     ).fetchone()
-                    if not stock or stock["quantity"] < item["quantity"]:
-                        return json.dumps({"error": f"Insufficient stock for {prod['name']} (requested {item['quantity']}, available {stock['quantity'] if stock else 0})"})
-                    order_items.append((prod["id"], item["quantity"], prod["price"]))
-                    total += prod["price"] * item["quantity"]
+                    if not stock or stock["quantity"] < qty:
+                        return json.dumps({"error": f"Insufficient stock for {prod['name']} (requested {qty}, available {stock['quantity'] if stock else 0})"})
+                    # Best matching promotion only; discounts don't stack
+                    percent = max(
+                        (p["discount_percent"] for p in promotions
+                         if p["category_id"] in (None, prod["category_id"]) and 0 < p["discount_percent"] < 100),
+                        default=0,
+                    )
+                    price = _discounted(prod["price"], percent)
+                    order_items.append({
+                        "product_id": pid, "quantity": qty,
+                        "list_price": prod["price"], "discount_percent": percent,
+                        "unit_price": price, "subtotal": round(qty * price, 2),
+                    })
 
                 # Create order
                 order_id = f"ORD{uuid.uuid4().hex[:6].upper()}"
@@ -114,23 +145,23 @@ to confirm product details. Provide clear order summaries with itemized totals a
                     "INSERT INTO orders(id,customer_id,status,shipping_address,created_at,updated_at) VALUES (?,?,?,?,?,?)",
                     (order_id, args["customer_id"], "processing", f"Address of {customer['name']}", now, now),
                 )
-                for pid, qty, price in order_items:
+                for item in order_items:
                     conn.execute(
                         "INSERT INTO order_items(order_id,product_id,quantity,price) VALUES (?,?,?,?)",
-                        (order_id, pid, qty, price),
+                        (order_id, item["product_id"], item["quantity"], item["unit_price"]),
                     )
                     conn.execute(
                         "UPDATE inventory SET quantity = quantity - ?, last_updated = ? WHERE product_id = ?",
-                        (qty, now, pid),
+                        (item["quantity"], now, item["product_id"]),
                     )
                 conn.commit()
                 return json.dumps({
                     "order_id": order_id,
                     "customer": customer["name"],
-                    "total": round(total, 2),
+                    "total": round(sum(i["subtotal"] for i in order_items), 2),
                     "status": "processing",
                     "eta": _STATUS_ETA["processing"],
-                    "items": [{"product_id": p, "quantity": q, "unit_price": pr, "subtotal": round(q*pr,2)} for p,q,pr in order_items],
+                    "items": order_items,
                 })
 
             if name == "get_order":
@@ -163,6 +194,7 @@ to confirm product details. Provide clear order summaries with itemized totals a
                 return json.dumps([dict(r) for r in rows])
 
             if name == "cancel_order":
+                conn.execute("BEGIN IMMEDIATE")
                 order = conn.execute(
                     "SELECT status FROM orders WHERE id = ?", (args["order_id"],)
                 ).fetchone()
@@ -184,8 +216,15 @@ to confirm product details. Provide clear order summaries with itemized totals a
                         "UPDATE inventory SET quantity = quantity + ? WHERE product_id = ?",
                         (item["quantity"], item["product_id"]),
                     )
+                # Record the refund we promise below, so it can't be issued again
+                refund = refundable_amount(conn, args["order_id"])
+                if refund > 0:
+                    conn.execute(
+                        "INSERT INTO refunds(order_id,amount,reason,created_at) VALUES (?,?,?,?)",
+                        (args["order_id"], refund, f"Order cancelled: {args['reason']}", now),
+                    )
                 conn.commit()
-                return json.dumps({"order_id": args["order_id"], "status": "cancelled", "refund": "3-5 business days"})
+                return json.dumps({"order_id": args["order_id"], "status": "cancelled", "refund_amount": refund, "refund": "3-5 business days"})
 
             if name == "track_order":
                 order = conn.execute(

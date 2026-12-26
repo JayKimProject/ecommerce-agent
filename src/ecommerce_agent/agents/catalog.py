@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..database import get_connection
+from ..database import active_promotions, get_connection
 from .base import BaseAgent, _tool
 
 
@@ -89,13 +89,7 @@ Be concise but informative. Format product lists clearly."""
                 return json.dumps([dict(r) for r in rows])
 
             if name == "get_active_promotions":
-                rows = conn.execute("""
-                    SELECT p.*, c.name as category_name
-                    FROM promotions p
-                    LEFT JOIN categories c ON p.category_id = c.id
-                    WHERE p.is_active = 1 AND date(p.end_date) >= date('now')
-                """).fetchall()
-                return json.dumps([dict(r) for r in rows])
+                return json.dumps(active_promotions(conn))
 
             if name == "get_recommendations":
                 rows = conn.execute("""

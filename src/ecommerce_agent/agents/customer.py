@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..database import get_connection
+from ..database import get_connection, refundable_amount
 from .base import BaseAgent, _tool
 
 _FAQS = {
@@ -70,7 +70,7 @@ Offer concrete next steps and timelines for every issue."""
                   {"ticket_id":   {"type": "integer"},
                    "resolution":  {"type": "string"}}),
             _tool("issue_refund",
-                  "Issue a refund for an order.",
+                  "Issue a full or partial refund for an order, up to the amount paid. Cancelled orders are already refunded.",
                   {"order_id": {"type": "string"},
                    "amount":   {"type": "number", "description": "Refund amount in USD"},
                    "reason":   {"type": "string"}}),
@@ -133,13 +133,34 @@ Offer concrete next steps and timelines for every issue."""
                 return json.dumps({"ticket_id": args["ticket_id"], "status": "resolved"})
 
             if name == "issue_refund":
+                order_id, amount = args["order_id"], args["amount"]
+                reason = args.get("reason", "Customer request")
+                if type(amount) not in (int, float) or not 0.01 <= amount < float("inf"):
+                    return json.dumps({"error": "Refund amount must be at least $0.01"})
+                amount = round(amount, 2)
+
+                # Hold the write lock so two refunds can't both pass the limit check
+                conn.execute("BEGIN IMMEDIATE")
+                order = conn.execute("SELECT status FROM orders WHERE id = ?", (order_id,)).fetchone()
+                if not order:
+                    return json.dumps({"error": "Order not found"})
+                if order["status"] == "cancelled":
+                    return json.dumps({"error": "Order was cancelled and is refunded automatically"})
+                available = refundable_amount(conn, order_id)
+                if amount > available:
+                    return json.dumps({"error": f"Refund exceeds the ${available:.2f} still refundable on this order"})
+                refund_id = conn.execute(
+                    "INSERT INTO refunds(order_id,amount,reason,created_at) VALUES (?,?,?,?)",
+                    (order_id, amount, reason, now),
+                ).lastrowid
+                conn.commit()
                 return json.dumps({
-                    "order_id": args["order_id"],
-                    "refund_amount": args["amount"],
-                    "reason": args.get("reason", "Customer request"),
+                    "order_id": order_id,
+                    "refund_amount": amount,
+                    "reason": reason,
                     "status": "approved",
                     "eta": "3-5 business days to original payment method",
-                    "confirmation": f"REF-{args['order_id']}-{int(args['amount'])}",
+                    "confirmation": f"REF-{order_id}-{refund_id}",
                 })
 
         finally:

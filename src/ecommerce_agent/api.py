@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from .database import get_connection, init_db, DEFAULT_DB
+from .database import active_promotions, get_connection, init_db, DEFAULT_DB
 from .orchestrator import Orchestrator
 
 app = FastAPI(
@@ -157,12 +157,8 @@ async def dashboard():
 
 
 @app.get("/promotions")
-async def active_promotions():
+async def list_promotions():
     conn = get_connection(_db_path)
-    rows = conn.execute("""
-        SELECT pr.*, c.name as category_name FROM promotions pr
-        LEFT JOIN categories c ON pr.category_id = c.id
-        WHERE pr.is_active = 1 AND pr.end_date >= date('now')
-    """).fetchall()
+    promotions = active_promotions(conn)
     conn.close()
-    return [dict(r) for r in rows]
+    return promotions

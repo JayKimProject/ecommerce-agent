@@ -60,10 +60,11 @@ ecommerce-agent agents
 ecommerce-agent serve --host 127.0.0.1
 ```
 
-Open http://127.0.0.1:8000/ to browse products at today's sale prices and chat with the store.
+Open http://127.0.0.1:8000/ to browse products at today's sale prices, order from a cart and chat with the store.
 
 - **With `ANTHROPIC_API_KEY` set**, chat is live: the agents can place orders, cancel them and issue refunds in the store database. Give a customer number (such as `CUST002`) when ordering.
-- **Without a key**, the page runs in sample mode: replies are labelled "Sample reply" and nothing is ordered or changed.
+- **Without a key**, chat runs in sample mode: replies are labelled "Sample reply" and chat orders or changes nothing.
+- **The cart works with or without a key.** Placing an order saves it in the store database and lowers the stock. No payment is taken: there is no payment provider. If a price changes first, the customer sees the new total before ordering.
 
 `GET /health` reports the current mode as `chat_mode`. The page has no login, so keep it on `127.0.0.1` unless you mean to let others use it.
 
@@ -88,6 +89,7 @@ POST /chat                  Natural-language chat (calls orchestrator)
 GET  /                      Store web page
 GET  /products              Product catalog with sale prices (filterable)
 GET  /products/{id}         Product detail
+POST /orders                Place a cart order (no payment is taken)
 GET  /orders/{id}           Order detail & status
 GET  /analytics/dashboard   Sales KPIs + top products + low stock
 GET  /promotions            Active promotions
@@ -103,6 +105,17 @@ curl -X POST http://localhost:8000/chat \
 ```
 
 For follow-ups such as "yes", send the earlier turns as `history`: up to 20 `{"role", "content"}` items in user/assistant pairs, oldest first.
+
+### Order example
+
+```bash
+curl -X POST http://localhost:8000/orders \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: any-unique-text-of-16-to-64-characters" \
+  -d '{"customer_id": "CUST002", "items": [{"product_id": "PROD006", "quantity": 1}], "expected_total": 130.00}'
+```
+
+The server sets the prices. It answers 409 and saves nothing if `expected_total` is not today's total. Repeating a request with the same key returns the first order.
 
 ## Architecture
 
@@ -124,7 +137,7 @@ Catalog    Inventory    Order    Customer     Marketing    Analytics
                          SQLite DB
                 (products, orders, inventory,
                  customers, tickets, promotions,
-                 refunds)
+                 refunds, order requests)
 ```
 
 ## Seed data

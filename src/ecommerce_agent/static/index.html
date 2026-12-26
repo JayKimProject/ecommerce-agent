@@ -42,10 +42,10 @@
 
   .tools {
     position: sticky; top: 0; z-index: 2; background: var(--wall);
-    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 32px 12px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 32px 12px;
   }
   .tools input[type=search] {
-    flex: 1 1 220px; max-width: 360px; min-width: 0; height: 44px; padding: 0 14px;
+    flex: 1 1 150px; max-width: 360px; min-width: 0; height: 44px; padding: 0 14px;
     background: #fff; border: 2px solid var(--rail); border-radius: 3px;
   }
   .departments { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
@@ -55,7 +55,10 @@
   .departments input:hover + span { background: #cfdad7; }
   .departments input:checked + span { background: var(--rail); color: #fff; }
   .departments input:focus-visible + span { outline: 3px solid #1257d6; outline-offset: 2px; }
+  .find { display: contents; }
   .count { color: var(--quiet); font-size: .94rem; }
+  .open-cart { margin-left: auto; min-height: 44px; padding: 0 14px; background: var(--rail); color: #fff; border: 0; border-radius: 3px; font-weight: 700; }
+  .open-cart:hover { background: #0a3527; }
 
   .bay { padding: 22px 32px 0; }
   .bay h2 { font: 700 1.5rem/1.2 var(--condensed); }
@@ -82,10 +85,47 @@
   .deal, .stock { font-size: .88rem; }
   .stock { margin-bottom: 8px; }
   .stock.low, .stock.out { font-weight: 700; color: #96170f; }
-  .ask { margin-top: auto; min-height: 40px; background: transparent; border: 2px solid var(--ink); border-radius: 3px; font-weight: 600; font-size: .94rem; }
+  .add { margin-top: auto; margin-bottom: 6px; min-height: 40px; background: var(--rail); color: #fff; border: 2px solid var(--rail); border-radius: 3px; font-weight: 600; font-size: .94rem; }
+  .add:hover { background: #0a3527; }
+  .add:disabled, .add[aria-disabled=true] { background: transparent; color: var(--quiet); border: 2px dashed var(--quiet); cursor: default; }
+  .sale .add:disabled, .sale .add[aria-disabled=true] { color: var(--ink); }
+  .ask { min-height: 40px; background: transparent; border: 2px solid var(--ink); border-radius: 3px; font-weight: 600; font-size: .94rem; }
   .ask:hover { background: var(--ink); color: #fff; }
   .notice { margin: 28px 32px; }
   .notice button, .fault button { margin-top: 10px; min-height: 40px; padding: 0 16px; background: #fff; border: 2px solid var(--ink); border-radius: 3px; font-weight: 600; }
+
+  .cart {
+    width: min(460px, 100vw); max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0 24px 24px;
+    border: 0; border-left: 6px solid var(--rail); background: #fff; color: var(--ink); overflow-y: auto;
+  }
+  .cart::backdrop { background: rgb(22 33 30 / .55); }
+  .cart-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 18px 0 10px; background: #fff; }
+  .cart h2 { font: 700 1.7rem/1.1 var(--condensed); }
+  .cart h3 { font: 700 1.25rem/1.15 var(--condensed); overflow-wrap: anywhere; }
+  .plain { min-height: 44px; padding: 0 16px; background: #fff; border: 2px solid var(--ink); border-radius: 3px; font-weight: 600; }
+  .plain:hover { background: var(--ink); color: #fff; }
+  #cart-notice:not(:empty) { margin: 4px 0 10px; padding: 10px 13px; border-left: 5px solid var(--alert); background: #fbeceb; overflow-wrap: anywhere; }
+  .line { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 14px 0; border-bottom: 2px solid var(--wall); }
+  .line .each { color: var(--quiet); font-size: .94rem; }
+  .line .amount { font: 700 1.35rem/1.15 var(--condensed); text-align: right; }
+  .line .short { grid-column: 1 / -1; font-weight: 700; color: #96170f; font-size: .94rem; }
+  .steps { display: flex; align-items: center; margin-top: 6px; }
+  .steps button { width: 44px; height: 44px; background: #fff; border: 2px solid var(--rail); border-radius: 3px; font-weight: 700; font-size: 1.2rem; line-height: 1; }
+  .steps button:hover { background: #cfdad7; }
+  .steps button[aria-disabled=true] { background: #fff; border-color: #a9b5b1; color: #63736e; cursor: default; }
+  .steps output { min-width: 46px; text-align: center; font-weight: 700; }
+  .remove { align-self: end; justify-self: end; min-height: 44px; padding: 0 4px; background: none; border: 0; text-decoration: underline; }
+  .sum { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 0 6px; font-weight: 700; }
+  .sum .now { font-size: 2rem; }
+  .checkout label { display: block; margin-top: 8px; font-weight: 600; }
+  .checkout input { display: block; width: 100%; height: 46px; margin-top: 4px; padding: 0 12px; background: #fff; border: 2px solid var(--rail); border-radius: 3px; }
+  .checkout .each { color: var(--quiet); font-size: .92rem; }
+  .checkout .honest { margin: 14px 0 10px; }
+  .checkout button { width: 100%; min-height: 50px; background: var(--rail); color: #fff; border: 0; border-radius: 3px; font-weight: 700; }
+  .checkout button:hover { background: #0a3527; }
+  .checkout button[aria-disabled=true] { background: #63736e; cursor: default; }
+  .number { margin: 4px 0 6px; font: 700 2rem/1.1 var(--condensed); color: var(--rail); overflow-wrap: anywhere; }
+  .cart .plain.wide { width: 100%; margin-top: 14px; }
 
   .counter { min-height: 0; display: flex; flex-direction: column; background: #fff; border-left: 6px solid var(--rail); }
   .counter h2 { padding: 22px 20px 6px; font: 700 1.7rem/1.1 var(--condensed); }
@@ -127,8 +167,10 @@
     .ticket { padding: 6px 10px 9px; }
     .now { font-size: 1.85rem; }
     .notice { margin: 24px 16px; }
-    .switch { flex: none; display: grid; grid-template-columns: 1fr 1fr; background: #fff; border-top: 4px solid var(--rail); }
-    .switch button { min-height: 52px; background: none; border: 0; font-weight: 700; }
+    .open-cart { display: none; }
+    .cart { width: 100vw; padding: 0 16px 20px; border-left: 0; }
+    .switch { flex: none; display: grid; grid-template-columns: 1fr 1fr 1.2fr; background: #fff; border-top: 4px solid var(--rail); }
+    .switch button { min-height: 52px; padding: 0 4px; background: none; border: 0; font-weight: 700; }
     .switch button[aria-pressed=true] { background: var(--rail); color: #fff; }
     .switch :focus-visible { outline-offset: -5px; }
     .switch button[aria-pressed=true]:focus-visible { outline-color: #fff; }
@@ -141,11 +183,14 @@
 <div class="floor">
   <main class="shop" id="shop">
     <header><h1>General Store</h1></header>
-    <div class="tools" role="search">
-      <label class="sr" for="search">Search products</label>
-      <input type="search" id="search" placeholder="Search products" autocomplete="off">
-      <fieldset class="departments" id="departments"><legend class="sr">Department</legend></fieldset>
-      <p class="count" id="count" role="status"></p>
+    <div class="tools">
+      <div class="find" role="search">
+        <label class="sr" for="search">Search products</label>
+        <input type="search" id="search" placeholder="Search" autocomplete="off">
+        <fieldset class="departments" id="departments"><legend class="sr">Department</legend></fieldset>
+        <p class="count" id="count" role="status"></p>
+      </div>
+      <button type="button" class="open-cart" id="open-cart" aria-haspopup="dialog">Cart</button>
     </div>
     <div id="shelves"></div>
   </main>
@@ -165,8 +210,33 @@
 
 <nav class="switch" aria-label="View">
   <button type="button" id="view-shop" aria-pressed="true">Shelves</button>
+  <button type="button" id="view-cart" aria-haspopup="dialog">Cart</button>
   <button type="button" id="view-chat" aria-pressed="false">Ask the store</button>
 </nav>
+
+<p class="sr" id="page-said" role="status"></p>
+
+<dialog class="cart" id="cart" aria-labelledby="cart-title">
+  <div class="cart-top">
+    <h2 id="cart-title" tabindex="-1" autofocus>Your cart</h2>
+    <button type="button" class="plain" id="close-cart">Close</button>
+  </div>
+  <p class="sr" id="cart-said" role="status"></p>
+  <div role="alert"><p id="cart-notice"></p></div>
+  <div id="cart-body">
+    <p id="cart-empty">Your cart is empty. Choose “Add to cart” on a product to start.</p>
+    <ul id="cart-lines"></ul>
+    <form class="checkout" id="checkout">
+      <p class="sum"><span>Total</span><span class="now" id="cart-total"></span></p>
+      <label for="customer">Customer number</label>
+      <p class="each" id="customer-hint">For example, CUST002</p>
+      <input id="customer" maxlength="64" required autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="customer-hint">
+      <p class="honest">No payment is taken. This saves an order in the store database.</p>
+      <button id="place">Place order</button>
+    </form>
+  </div>
+  <div id="receipt" hidden></div>
+</dialog>
 
 <script>
 "use strict";
@@ -204,9 +274,17 @@ async function loadProducts() {
     $("shelves").replaceChildren(notice);
     return;
   }
-  const focused = document.activeElement.id;  // rebuilding the shelves must not lose the keyboard's place
-  renderDepartments();
-  renderShelves();
+  keepFocus(() => {
+    renderDepartments();
+    renderShelves();
+    checkCart();
+  });
+}
+
+// Rebuilding a list must not lose the keyboard's place
+function keepFocus(rebuild) {
+  const focused = document.activeElement.id;
+  rebuild();
   if (focused) $(focused)?.focus({ preventScroll: true });
 }
 
@@ -274,6 +352,11 @@ function productItem(p, box) {
 
   const stock = { out: "Out of stock", low: `Low stock, ${p.stock} left`, in_stock: "In stock" };
   ticket.append(el("p", `stock ${p.stock_status}`, stock[p.stock_status]));
+  const add = button("", () => addToCart(p));
+  add.className = "add";
+  add.id = `add-${p.id}`;
+  labelAdd(add, p);
+  ticket.append(add);
   const ask = button("Ask about this", () => askAbout(p));
   ask.className = "ask";
   ask.id = `ask-${p.id}`;
@@ -288,6 +371,249 @@ function productItem(p, box) {
 
 $("search").addEventListener("input", renderShelves);
 
+/* Cart */
+
+const MAX_LINES = 50;          // same limits as the server
+const MAX_QUANTITY = 1000;
+const cart = new Map();        // product ID to quantity; names, prices and stock always come from the server
+let shownCents = 0;            // the total the shopper last saw
+let ordering = false;
+// Identifies one checkout until the store answers it, so asking again can't order twice.
+// Kept for this tab only, so a reload while waiting is safe too.
+let attempt = /^[0-9a-f]{32}$/.test(recall("sessionStorage", "attempt")) ? recall("sessionStorage", "attempt") : "";
+
+// Storage can be blocked or full; the page then works without it
+function recall(area, key) {
+  try { return window[area].getItem(key); } catch { return null; }
+}
+function remember(area, key, value) {
+  try { value ? window[area].setItem(key, value) : window[area].removeItem(key); } catch { /* not kept */ }
+}
+
+function loadCart() {
+  cart.clear();
+  try {
+    for (const [id, quantity] of JSON.parse(recall("localStorage", "cart")) || []) {
+      if (typeof id === "string" && id && id.length <= 64 && cart.size < MAX_LINES
+          && Number.isInteger(quantity) && quantity >= 1 && quantity <= MAX_QUANTITY) cart.set(id, quantity);
+    }
+  } catch { /* not a cart: keep what could be read */ }
+}
+
+const productOf = id => products.find(p => p.id === id);
+const limitOf = p => Math.min(Math.max(p.stock || 0, 0), MAX_QUANTITY);
+const centsOf = p => Math.round(p.sale_price * 100);  // add up whole cents, never fractions of a dollar
+const dollars = cents => money.format(cents / 100);
+const cartCents = () => [...cart].reduce((sum, [id, quantity]) => sum + centsOf(productOf(id)) * quantity, 0);
+const units = n => n === 1 ? "1 item" : `${n} items`;
+const cartUnits = () => [...cart.values()].reduce((sum, quantity) => sum + quantity, 0);
+
+// Only the open dialog is read out while it is open
+function say(text) { $($("cart").open ? "cart-said" : "page-said").textContent = text; }
+
+function labelAdd(add, p) {
+  const quantity = cart.get(p.id) || 0;
+  const full = quantity >= limitOf(p);
+  add.disabled = !limitOf(p);
+  add.setAttribute("aria-disabled", String(full));
+  add.textContent = full && quantity ? `All ${limitOf(p)} in cart` : quantity ? `Add another (${quantity})` : "Add to cart";
+  add.setAttribute("aria-label", `${add.textContent}: ${p.name}`);
+}
+
+function addToCart(p) {
+  const quantity = cart.get(p.id) || 0;
+  if (quantity >= limitOf(p)) { say(`Your cart already has all ${limitOf(p)} of ${p.name}.`); return; }
+  if (!quantity && cart.size >= MAX_LINES) { say(`A cart can hold ${MAX_LINES} different products.`); return; }
+  setQuantity(p, quantity + 1);
+}
+
+function setQuantity(p, quantity) {
+  if (ordering) { say("Your order is being saved. Wait a moment, then change your cart."); return; }
+  if (quantity) cart.set(p.id, quantity); else cart.delete(p.id);
+  $("cart-notice").textContent = "";
+  cartChanged();
+  say(`${quantity ? `${p.name}: ${quantity} in cart` : `${p.name} removed`}. ${units(cartUnits())}, total ${dollars(shownCents)}.`);
+}
+
+function cartChanged() {
+  remember("localStorage", "cart", cart.size ? JSON.stringify([...cart]) : "");
+  for (const p of products) if ($(`add-${p.id}`)) labelAdd($(`add-${p.id}`), p);
+  renderCart();
+}
+
+// After the products load: drop what is no longer sold, and point out a total that moved
+function checkCart() {
+  const gone = [...cart.keys()].filter(id => !productOf(id));
+  gone.forEach(id => cart.delete(id));
+  const before = shownCents;
+  if (gone.length) cartChanged(); else renderCart();
+  if (gone.length) $("cart-notice").textContent = "Something in your cart is no longer sold, so it was removed.";
+  else if ($("cart").open && before && before !== shownCents) {
+    $("cart-notice").textContent = `Your cart total has changed. It is now ${dollars(shownCents)}, not ${dollars(before)}.`;
+  }
+}
+
+function renderCart() {
+  const count = cartUnits();
+  for (const id of ["open-cart", "view-cart"]) {
+    $(id).textContent = count ? `Cart (${count})` : "Cart";
+    $(id).setAttribute("aria-label", count ? `Cart, ${units(count)}` : "Cart, empty");
+  }
+  $("place").textContent = ordering ? "Placing order\u2026" : attempt ? "Try order again" : "Place order";
+  $("place").setAttribute("aria-disabled", String(ordering));
+  const ready = products.length > 0;  // no products, no prices
+  $("cart-empty").hidden = count > 0;
+  $("checkout").hidden = !count || !ready;
+  if (!ready) {
+    $("cart-lines").replaceChildren(...(count ? [el("li", "line", "Waiting for today\u2019s prices from the store.")] : []));
+    return;
+  }
+  shownCents = cartCents();
+  $("cart-total").textContent = dollars(shownCents);
+  keepFocus(() => $("cart-lines").replaceChildren(...[...cart].map(([id, quantity]) => cartLine(productOf(id), quantity))));
+}
+
+function cartLine(p, quantity) {
+  const line = el("li", "line");
+  const name = el("div");
+  name.append(el("h3", "", p.name), el("p", "each", `${dollars(centsOf(p))} each`));
+  const amount = el("p", "amount", dollars(centsOf(p) * quantity));
+
+  const steps = el("div", "steps");
+  const step = (sign, id, label, allowed, next) => {
+    const node = button(sign, () => { if (allowed) setQuantity(p, next); else say(label === "fewer" ? "Use Remove to take this out of your cart." : `The store has ${limitOf(p)} of ${p.name}.`); });
+    node.id = `${id}-${p.id}`;
+    node.setAttribute("aria-label", `One ${label}: ${p.name}`);
+    node.setAttribute("aria-disabled", String(!allowed));
+    return node;
+  };
+  const howMany = el("output", "", String(quantity));
+  howMany.setAttribute("aria-label", "Quantity");
+  howMany.setAttribute("aria-live", "off");  // say() reads out the change, with the new total
+  steps.append(
+    step("\u2212", "less", "fewer", quantity > 1, Math.max(1, Math.min(quantity - 1, limitOf(p)))),
+    howMany,
+    step("+", "more", "more", quantity < limitOf(p), quantity + 1));
+
+  const remove = button("Remove", () => {
+    const next = line.nextElementSibling || line.previousElementSibling;
+    setQuantity(p, 0);
+    if (!cart.has(p.id)) (next ? $(next.querySelector(".remove").id) : $("cart-title")).focus();
+  });
+  remove.className = "remove";
+  remove.id = `remove-${p.id}`;
+  remove.setAttribute("aria-label", `Remove ${p.name}`);
+
+  line.append(name, amount);
+  if (quantity > limitOf(p)) line.append(el("p", "short", limitOf(p) ? `Only ${limitOf(p)} left. Lower the quantity to order.` : "Out of stock. Remove this to order."));
+  line.append(steps, remove);
+  return line;
+}
+
+function openCart() {
+  $("receipt").hidden = true;
+  $("cart-body").hidden = false;
+  $("cart-title").textContent = "Your cart";
+  if (attempt && cart.size && !ordering) $("cart-notice").textContent = UNSURE;
+  renderCart();
+  $("cart").showModal();
+  $("cart").scrollTop = 0;
+  if (!ordering) loadProducts();  // today's prices and stock
+}
+$("open-cart").addEventListener("click", openCart);
+$("view-cart").addEventListener("click", openCart);
+$("close-cart").addEventListener("click", () => $("cart").close());
+$("cart").addEventListener("close", () => { $("cart-notice").textContent = ""; });
+// A click on the backdrop lands on the dialog itself, outside its box
+$("cart").addEventListener("click", event => {
+  if (event.target === $("cart") && event.clientX < $("cart").getBoundingClientRect().left) $("cart").close();
+});
+window.addEventListener("storage", event => {  // another tab changed the cart
+  if (ordering || (event.key !== "cart" && event.key !== null)) return;
+  loadCart();
+  if (products.length) checkCart();
+  loadProducts();
+});
+
+const UNSURE = "The store did not confirm your last order, so it may or may not be saved. Try the order again to find out: it will not be ordered twice.";
+
+function setOrdering(on) {
+  ordering = on;
+  renderCart();
+}
+
+function setAttempt(key) {
+  attempt = key;
+  remember("sessionStorage", "attempt", key);
+}
+
+// "" when the store saved the order, otherwise what to tell the shopper
+async function sendOrder(order) {
+  let res, reply;
+  try {
+    res = await fetch("/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": attempt },
+      body: JSON.stringify(order),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (res.status >= 500) return UNSURE;
+    reply = await res.json();
+    if (res.ok) showReceipt(reply);
+  } catch {
+    return UNSURE;  // the attempt keeps its key, so trying again is safe
+  }
+  setAttempt("");
+  if (res.ok) { cart.clear(); cartChanged(); }
+  await loadProducts();
+  if (res.ok) return "";
+  return typeof reply.detail === "string" ? reply.detail : "The store could not accept this order. Nothing was ordered.";
+}
+
+$("checkout").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (ordering) return;
+  // An unconfirmed order may be why the stock is gone, so let the store answer that one
+  if (!attempt && [...cart].some(([id, quantity]) => quantity > limitOf(productOf(id)))) {
+    $("cart-notice").textContent = "The store does not have enough stock for this order. Change the items marked in red.";
+    return;
+  }
+  const order = {
+    customer_id: $("customer").value.trim(),
+    items: [...cart].map(([product_id, quantity]) => ({ product_id, quantity })),
+    expected_total: shownCents / 100,
+  };
+  if (!attempt) setAttempt([...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join(""));
+  $("cart-notice").textContent = "";
+  setOrdering(true);
+  const problem = await sendOrder(order);
+  setOrdering(false);
+  if (!$("cart").open) $("cart").showModal();  // closed while waiting, but the shopper needs the answer
+  $("cart-notice").textContent = problem;
+  $("cart").scrollTop = 0;
+  if (!problem) $("cart-title").focus();
+});
+
+function showReceipt(order) {
+  const lines = el("ul");
+  lines.append(...order.items.map(item => {
+    const line = el("li", "line");
+    const name = el("div");
+    name.append(el("h3", "", item.product_name), el("p", "each", `${item.quantity} at ${money.format(item.unit_price)}`));
+    line.append(name, el("p", "amount", money.format(item.subtotal)));
+    return line;
+  }));
+  const sum = el("p", "sum");
+  sum.append(el("span", "", "Total"), el("span", "now", money.format(order.total)));
+  const done = button("Keep shopping", () => $("cart").close());
+  done.className = "plain wide";
+  $("receipt").replaceChildren(el("p", "", "Your order number is"), el("p", "number", order.order_id), lines, sum,
+    el("p", "", `Status: ${order.status}. No payment was taken.`), done);
+  $("cart-title").textContent = "Order saved";
+  $("cart-body").hidden = true;
+  $("receipt").hidden = false;
+}
+
 /* Chat */
 
 const HISTORY_TURNS = 20;      // same limits as the server
@@ -297,7 +623,7 @@ const AGENTS = {
   customer_service_agent: "Customer service", marketing_agent: "Marketing", analytics_agent: "Analytics",
 };
 let mode = "";                 // "live" or "sample", as told by the server
-let wasSample = false;         // the shopper was last told that nothing is saved
+let wasSample = false;         // the shopper was last told that chat saves nothing
 let history = [];              // live turns only, in user/assistant pairs
 let busy = false;
 let lastPrefill = "";
@@ -322,7 +648,7 @@ function setMode(next) {
   if (mode === "sample") wasSample = true;
   $("banner").hidden = mode === "live";
   $("banner").textContent = mode === "live" ? ""
-    : "Sample mode: chat replies are samples and no orders are placed. To go live, set ANTHROPIC_API_KEY and restart the server.";
+    : "Sample mode: chat replies are samples, but cart orders are saved. For live chat, set ANTHROPIC_API_KEY and restart the server.";
   $("hint").textContent = mode === "live"
     ? "Ask about products, orders or returns. Orders placed here are saved in the store, so include your customer number, such as CUST002."
     : "Try a product name, or ask what is on sale.";
@@ -421,7 +747,7 @@ async function deliver(message) {
     if (!await loadMode()) { addFault("The store server is not answering, so your message was not sent.", message); return; }
     if (wasSample && mode === "live") {
       wasSample = false;
-      addFault("The store has gone live since you opened this page, and orders are now saved. Your message was not sent.", message);
+      addFault("Chat has gone live since you opened this page, and orders placed in chat are now saved. Your message was not sent.", message);
       return;
     }
     let res;
@@ -471,6 +797,8 @@ $("message").addEventListener("keydown", event => {
 });
 
 function start() { loadMode(); loadProducts(); }
+loadCart();
+renderCart();
 start();
 </script>
 </body>

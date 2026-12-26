@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>General Store</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230f4a38'/%3E%3Crect x='3' y='5' width='10' height='6' fill='%23ffd83d'/%3E%3C/svg%3E">
+<style>
+  /* Products are plain cartons standing on a shelf; prices are the tickets clipped to its edge. */
+  :root {
+    --wall: #e3e9e8;
+    --ink: #16211e;
+    --quiet: #4c5a56;
+    --rail: #0f4a38;
+    --ticket: #ffffff;
+    --sale: #ffd83d;
+    --alert: #b3201a;
+    --condensed: "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", "Helvetica Neue", Arial, sans-serif;
+    --body: "Avenir Next", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+    font: 16px/1.45 var(--body); color: var(--ink); background: var(--wall);
+  }
+  h1, h2, h3, p, ul, fieldset { margin: 0; padding: 0; border: 0; }
+  ul { list-style: none; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid #1257d6; outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .banner { flex: none; padding: 9px 24px; background: var(--ink); color: #fff; font-size: .94rem; }
+  .banner button { margin-left: 8px; background: none; border: 0; padding: 0; color: var(--sale); text-decoration: underline; }
+  .banner :focus-visible { outline-color: #fff; }
+
+  .floor { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 390px; }
+  .shop { position: relative; overflow-y: auto; min-height: 0; padding-bottom: 40px; }
+  .shop > header { padding: 26px 32px 12px; }
+  h1 { font: 700 2.9rem/1 var(--condensed); letter-spacing: -.02em; color: var(--rail); }
+
+  .tools {
+    position: sticky; top: 0; z-index: 2; background: var(--wall);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 32px 12px;
+  }
+  .tools input[type=search] {
+    flex: 1 1 220px; max-width: 360px; min-width: 0; height: 44px; padding: 0 14px;
+    background: #fff; border: 2px solid var(--rail); border-radius: 3px;
+  }
+  .departments { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+  .departments label { position: relative; }
+  .departments input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .departments span { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 3px; }
+  .departments input:hover + span { background: #cfdad7; }
+  .departments input:checked + span { background: var(--rail); color: #fff; }
+  .departments input:focus-visible + span { outline: 3px solid #1257d6; outline-offset: 2px; }
+  .count { color: var(--quiet); font-size: .94rem; }
+
+  .bay { padding: 22px 32px 0; }
+  .bay h2 { font: 700 1.5rem/1.2 var(--condensed); }
+  .shelf {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(204px, 1fr));
+    overflow: hidden; margin: 0 -10px;
+  }
+  .item { display: grid; grid-row: span 2; grid-template-rows: subgrid; min-width: 0; padding-top: 14px; }
+  .carton {
+    align-self: end; margin: 0 10px; padding: 14px 14px 18px; border-radius: 3px 3px 0 0;
+    background: var(--box, var(--ink)); color: #fff; overflow-wrap: anywhere;
+  }
+  .carton h3 { font: 700 1.55rem/1.08 var(--condensed); margin-bottom: 8px; }
+  .carton p { font-size: .9rem; line-height: 1.35; }
+  .box0 { --box: #1f4e79; } .box1 { --box: #8a4a12; } .box2 { --box: #7b2d4b; } .box3 { --box: #4d5a24; }
+
+  .rail { position: relative; padding: 9px 10px 12px; background: var(--rail); }
+  .item:last-child .rail::after { content: ""; position: absolute; top: 0; left: 100%; width: 200vw; height: 14px; background: var(--rail); }
+  .ticket { position: relative; height: 100%; display: flex; flex-direction: column; padding: 8px 12px 10px; background: var(--ticket); border-radius: 2px; }
+  .ticket.sale { background: var(--sale); }
+  .prices { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 9px; }
+  .now { font: 700 2.15rem/1.1 var(--condensed); letter-spacing: -.02em; }
+  .was { font-size: 1rem; }
+  .deal, .stock { font-size: .88rem; }
+  .stock { margin-bottom: 8px; }
+  .stock.low, .stock.out { font-weight: 700; color: #96170f; }
+  .ask { margin-top: auto; min-height: 40px; background: transparent; border: 2px solid var(--ink); border-radius: 3px; font-weight: 600; font-size: .94rem; }
+  .ask:hover { background: var(--ink); color: #fff; }
+  .notice { margin: 28px 32px; }
+  .notice button, .fault button { margin-top: 10px; min-height: 40px; padding: 0 16px; background: #fff; border: 2px solid var(--ink); border-radius: 3px; font-weight: 600; }
+
+  .counter { min-height: 0; display: flex; flex-direction: column; background: #fff; border-left: 6px solid var(--rail); }
+  .counter h2 { padding: 22px 20px 6px; font: 700 1.7rem/1.1 var(--condensed); }
+  .hint { padding: 0 20px 12px; color: var(--quiet); font-size: .92rem; }
+  .log { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .turn { position: relative; max-width: 92%; overflow-wrap: anywhere; }
+  .turn .text { padding: 10px 13px; white-space: pre-wrap; }
+  .me { align-self: flex-end; } .me .text { background: var(--rail); color: #fff; border-radius: 12px 12px 2px 12px; }
+  .store { align-self: flex-start; } .store .text { background: #edf1f0; border-radius: 12px 12px 12px 2px; }
+  .sample .text { background: #fff; border: 2px dashed var(--quiet); }
+  .by { padding: 4px 2px 0; color: var(--quiet); font-size: .85rem; }
+  .fault { align-self: stretch; padding: 10px 13px; border-left: 5px solid var(--alert); background: #fbeceb; }
+  .waiting { min-height: 1.9em; padding: 4px 20px 0; color: var(--quiet); font-size: .92rem; }
+  .composer { padding: 6px 20px 18px; }
+  .composer label { display: block; margin-bottom: 4px; font-weight: 600; font-size: .94rem; }
+  .composer textarea { display: block; width: 100%; height: 84px; resize: none; padding: 10px 12px; border: 2px solid var(--rail); border-radius: 3px; background: #fff; }
+  .composer button { width: 100%; min-height: 46px; margin-top: 8px; background: var(--rail); color: #fff; border: 0; border-radius: 3px; font-weight: 700; }
+  .composer button:hover { background: #0a3527; }
+  .composer button[aria-disabled=true] { background: #63736e; cursor: default; }
+
+  .switch { display: none; }
+  @media (max-width: 900px) {
+    .banner { padding: 8px 16px; font-size: .88rem; }
+    .floor { grid-template-columns: minmax(0, 1fr); }
+    body:not(.asking) .counter, body.asking .shop { display: none; }
+    .counter { border-left: 0; }
+    .shop > header { padding: 18px 16px 4px; }
+    h1 { font-size: 2.3rem; }
+    .tools { position: static; padding: 8px 16px 10px; gap: 6px 12px; }
+    .tools input[type=search] { flex-basis: 100%; max-width: none; }
+    .departments { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 4px 16px; }
+    .departments span { white-space: nowrap; min-height: 40px; }
+    .bay { padding: 16px 16px 0; }
+    .shelf { margin: 0 -16px; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+    .item { padding-top: 12px; }
+    .carton { margin: 0 6px; padding: 12px 11px 14px; }
+    .carton h3 { font-size: 1.32rem; }
+    .rail { padding: 8px 6px 10px; }
+    .ticket { padding: 6px 10px 9px; }
+    .now { font-size: 1.85rem; }
+    .notice { margin: 24px 16px; }
+    .switch { flex: none; display: grid; grid-template-columns: 1fr 1fr; background: #fff; border-top: 4px solid var(--rail); }
+    .switch button { min-height: 52px; background: none; border: 0; font-weight: 700; }
+    .switch button[aria-pressed=true] { background: var(--rail); color: #fff; }
+    .switch :focus-visible { outline-offset: -5px; }
+    .switch button[aria-pressed=true]:focus-visible { outline-color: #fff; }
+  }
+</style>
+</head>
+<body>
+<div class="banner" id="banner" role="status" hidden></div>
+
+<div class="floor">
+  <main class="shop" id="shop">
+    <header><h1>General Store</h1></header>
+    <div class="tools" role="search">
+      <label class="sr" for="search">Search products</label>
+      <input type="search" id="search" placeholder="Search products" autocomplete="off">
+      <fieldset class="departments" id="departments"><legend class="sr">Department</legend></fieldset>
+      <p class="count" id="count" role="status"></p>
+    </div>
+    <div id="shelves"></div>
+  </main>
+
+  <section class="counter" aria-labelledby="counter-title">
+    <h2 id="counter-title">Ask the store</h2>
+    <p class="hint" id="hint"></p>
+    <div class="log" id="log" role="log" aria-live="polite" aria-label="Conversation" tabindex="0"></div>
+    <p class="waiting" id="waiting" role="status"></p>
+    <form class="composer" id="composer">
+      <label for="message">Your message</label>
+      <textarea id="message" maxlength="4000"></textarea>
+      <button id="send">Send</button>
+    </form>
+  </section>
+</div>
+
+<nav class="switch" aria-label="View">
+  <button type="button" id="view-shop" aria-pressed="true">Shelves</button>
+  <button type="button" id="view-chat" aria-pressed="false">Ask the store</button>
+</nav>
+
+<script>
+"use strict";
+// Product and chat text only ever reaches the page through textContent.
+const $ = id => document.getElementById(id);
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const button = (label, onClick) => {
+  const node = el("button", "", label);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+};
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+/* Shelves */
+
+let products = [];
+let department = "";
+
+async function loadProducts() {
+  try {
+    const res = await fetch("/products");
+    if (!res.ok) throw new Error();
+    products = await res.json();
+  } catch {
+    if (products.length) return;  // keep showing what we have
+    const notice = el("div", "notice");
+    notice.append(el("p", "", "The products could not be loaded. Check that the store server is running."),
+      button("Load products", loadProducts));
+    $("shelves").replaceChildren(notice);
+    return;
+  }
+  const focused = document.activeElement.id;  // rebuilding the shelves must not lose the keyboard's place
+  renderDepartments();
+  renderShelves();
+  if (focused) $(focused)?.focus({ preventScroll: true });
+}
+
+const departmentNames = () => [...new Set(products.map(p => p.category))].sort();
+
+function renderDepartments() {
+  $("departments").querySelectorAll("label").forEach(node => node.remove());
+  for (const name of ["", ...departmentNames()]) {
+    const label = el("label");
+    const input = el("input");
+    input.type = "radio";
+    input.name = "department";
+    input.id = `department-${name}`;
+    input.checked = name === department;
+    input.addEventListener("change", () => { department = name; renderShelves(); });
+    label.append(input, el("span", "", name || "Everything"));
+    $("departments").append(label);
+  }
+}
+
+function renderShelves() {
+  const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = products.filter(p => {
+    const text = `${p.name} ${p.description || ""} ${p.category}`.toLowerCase();
+    return (!department || p.category === department) && words.every(w => text.includes(w));
+  });
+  $("count").textContent = shown.length === 1 ? "1 product" : `${shown.length} products`;
+
+  if (!shown.length) {
+    const notice = el("div", "notice");
+    notice.append(el("p", "", "No products match your search and department."),
+      button("Show everything", () => {
+        $("search").value = "";
+        department = "";
+        renderDepartments();
+        renderShelves();
+        $("search").focus();
+      }));
+    $("shelves").replaceChildren(notice);
+    return;
+  }
+  $("shelves").replaceChildren(...departmentNames().flatMap((name, i) => {
+    const items = shown.filter(p => p.category === name);
+    if (!items.length) return [];
+    const bay = el("section", "bay");
+    const shelf = el("ul", "shelf");
+    shelf.append(...items.map(p => productItem(p, i % 4)));
+    bay.append(el("h2", "", name), shelf);
+    return [bay];
+  }));
+}
+
+function productItem(p, box) {
+  const item = el("li", "item");
+  const carton = el("div", `carton box${box}`);
+  carton.append(el("h3", "", p.name), el("p", "", p.description || ""));
+
+  const onSale = p.sale_price < p.price;
+  const ticket = el("div", onSale ? "ticket sale" : "ticket");
+  const prices = el("p", "prices");
+  prices.append(el("span", "sr", onSale ? "Sale price" : "Price"), el("span", "now", money.format(p.sale_price)));
+  if (onSale) prices.append(el("span", "sr", "List price"), el("s", "was", money.format(p.price)));
+  ticket.append(prices);
+  if (onSale) ticket.append(el("p", "deal", `${p.discount_percent}% off, ${p.promotion}`));
+
+  const stock = { out: "Out of stock", low: `Low stock, ${p.stock} left`, in_stock: "In stock" };
+  ticket.append(el("p", `stock ${p.stock_status}`, stock[p.stock_status]));
+  const ask = button("Ask about this", () => askAbout(p));
+  ask.className = "ask";
+  ask.id = `ask-${p.id}`;
+  ask.setAttribute("aria-label", `Ask about this: ${p.name}`);
+  ticket.append(ask);
+
+  const rail = el("div", "rail");
+  rail.append(ticket);
+  item.append(carton, rail);
+  return item;
+}
+
+$("search").addEventListener("input", renderShelves);
+
+/* Chat */
+
+const HISTORY_TURNS = 20;      // same limits as the server
+const HISTORY_CHARS = 40000;
+const AGENTS = {
+  catalog_agent: "Catalog", inventory_agent: "Inventory", order_agent: "Orders",
+  customer_service_agent: "Customer service", marketing_agent: "Marketing", analytics_agent: "Analytics",
+};
+let mode = "";                 // "live" or "sample", as told by the server
+let wasSample = false;         // the shopper was last told that nothing is saved
+let history = [];              // live turns only, in user/assistant pairs
+let busy = false;
+let lastPrefill = "";
+
+async function loadMode() {
+  try {
+    const res = await fetch("/health", { cache: "no-store" });
+    if (!res.ok) throw new Error();
+    setMode((await res.json()).chat_mode);
+    return true;
+  } catch {
+    mode = "";
+    $("banner").replaceChildren("The store server is not answering.", button("Try again", start));
+    $("banner").hidden = false;
+    return false;
+  }
+}
+
+function setMode(next) {
+  if (next === mode) return;
+  mode = next;
+  if (mode === "sample") wasSample = true;
+  $("banner").hidden = mode === "live";
+  $("banner").textContent = mode === "live" ? ""
+    : "Sample mode: chat replies are samples and no orders are placed. To go live, set ANTHROPIC_API_KEY and restart the server.";
+  $("hint").textContent = mode === "live"
+    ? "Ask about products, orders or returns. Orders placed here are saved in the store, so include your customer number, such as CUST002."
+    : "Try a product name, or ask what is on sale.";
+}
+
+function showView(chat) {
+  document.body.classList.toggle("asking", chat);
+  $("view-shop").setAttribute("aria-pressed", String(!chat));
+  $("view-chat").setAttribute("aria-pressed", String(chat));
+}
+$("view-shop").addEventListener("click", () => showView(false));
+$("view-chat").addEventListener("click", () => showView(true));
+
+function askAbout(p) {
+  const box = $("message");
+  const question = `Tell me about ${p.name}.`;
+  const draft = box.value.trim();
+  // Never throw away something the shopper typed
+  box.value = !draft || draft === lastPrefill ? question : `${draft}\n${question}`.slice(0, box.maxLength);
+  lastPrefill = question;
+  showView(true);
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
+}
+
+function addToLog(node) {
+  $("log").append(node);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+// Claude replies in light Markdown: show headings and **bold** as bold, and - as a bullet
+function formatted(text) {
+  const box = el("div", "text");
+  text.trim().split("\n").forEach((line, i) => {
+    if (i) box.append("\n");
+    const heading = line.match(/^#{1,6}\s+(.*)$/);
+    if (heading) { box.append(el("strong", "", heading[1].replaceAll("**", ""))); return; }
+    line.replace(/^(\s*)[-*]\s+/, "$1\u2022 ").split(/\*\*(.+?)\*\*/).forEach((part, j) =>
+      box.append(j % 2 ? el("strong", "", part) : part));
+  });
+  return box;
+}
+
+function addTurn(who, content, className = "") {
+  const turn = el("div", `turn ${who} ${className}`);
+  turn.append(el("span", "sr", who === "me" ? "You:" : "Store:"), content);
+  addToLog(turn);
+  return turn;
+}
+
+function agentNames(used) {
+  // Calls between agents arrive as "  order_agent ──▶ catalog_agent"
+  const names = used.flatMap(entry => entry.split("──▶")).map(name => name.trim());
+  return [...new Set(names)].map(name => AGENTS[name] || name);
+}
+
+function trimmedHistory() {
+  const turns = history.slice(-HISTORY_TURNS);
+  while (turns.reduce((n, t) => n + t.content.length, 0) > HISTORY_CHARS) turns.splice(0, 2);
+  return turns;
+}
+
+async function errorText(res) {
+  if (res.status === 422) return "The store could not accept that message. Shorten it, or reload the page to start a new conversation.";
+  try {
+    const { detail } = await res.json();
+    if (typeof detail === "string") return detail;
+  } catch { /* not JSON */ }
+  return `The store server had a problem (error ${res.status}). ${mode === "live" ? CHECK_FIRST : ""}`;
+}
+const CHECK_FIRST = "Your request may have gone through, so ask what happened before repeating an order or refund.";
+
+function addFault(text, message) {
+  const fault = el("div", "fault");
+  fault.append(el("p", "", text));
+  const again = button("Send again", () => {
+    if (busy) return;
+    fault.remove();
+    $("message").focus();
+    deliver(message);
+  });
+  fault.append(again);
+  addToLog(fault);
+}
+
+function setBusy(on) {
+  busy = on;
+  $("send").setAttribute("aria-disabled", String(on));
+  $("waiting").textContent = on ? "Waiting for the store\u2026" : "";
+}
+
+async function deliver(message) {
+  setBusy(true);
+  const slow = setTimeout(() => { $("waiting").textContent = "Still working. Orders can take a minute\u2026"; }, 15000);
+  try {
+    if (!await loadMode()) { addFault("The store server is not answering, so your message was not sent.", message); return; }
+    if (wasSample && mode === "live") {
+      wasSample = false;
+      addFault("The store has gone live since you opened this page, and orders are now saved. Your message was not sent.", message);
+      return;
+    }
+    let res;
+    try {
+      res = await fetch("/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, show_routing: true, history: trimmedHistory() }),
+      });
+    } catch {
+      addFault(`The connection to the store was lost. ${mode === "live" ? CHECK_FIRST : ""}`, message);
+      return;
+    }
+    if (!res.ok) { addFault(await errorText(res), message); return; }
+    const data = await res.json();
+    if (!data.response.trim()) { addFault(`The store sent an empty reply. ${CHECK_FIRST}`, message); return; }
+
+    const turn = addTurn("store", formatted(data.response), data.sample ? "sample" : "");
+    if (data.agents_used.length) turn.append(el("p", "by", `Answered by ${agentNames(data.agents_used).join(", ")}`));
+    $("log").scrollTop = $("log").scrollHeight;
+    if (!data.sample) {
+      history.push({ role: "user", content: message }, { role: "assistant", content: data.response });
+      loadProducts();  // an order may have changed the stock
+    }
+  } catch {
+    addFault(`The store's reply could not be read. ${mode === "live" ? CHECK_FIRST : ""}`, message);
+  } finally {
+    clearTimeout(slow);
+    setBusy(false);
+  }
+}
+
+$("composer").addEventListener("submit", event => {
+  event.preventDefault();
+  const message = $("message").value.trim();
+  $("message").focus();
+  if (busy || !message) return;
+  $("message").value = "";
+  addTurn("me", el("div", "text", message));
+  deliver(message);
+});
+$("message").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $("composer").requestSubmit();
+  }
+});
+
+function start() { loadMode(); loadProducts(); }
+start();
+</script>
+</body>
+</html>

@@ -54,6 +54,19 @@ ecommerce-agent serve --port 8000
 ecommerce-agent agents
 ```
 
+## Store web page
+
+```bash
+ecommerce-agent serve --host 127.0.0.1
+```
+
+Open http://127.0.0.1:8000/ to browse products at today's sale prices and chat with the store.
+
+- **With `ANTHROPIC_API_KEY` set**, chat is live: the agents can place orders, cancel them and issue refunds in the store database. Give a customer number (such as `CUST002`) when ordering.
+- **Without a key**, the page runs in sample mode: replies are labelled "Sample reply" and nothing is ordered or changed.
+
+`GET /health` reports the current mode as `chat_mode`. The page has no login, so keep it on `127.0.0.1` unless you mean to let others use it.
+
 ## Multi-agent coordination
 
 The **Orchestrator** uses Claude with each specialist as a tool. For complex queries, it fans out to multiple agents and synthesises the results:
@@ -72,7 +85,8 @@ Synthesised response with inventory table + revenue figures
 
 ```
 POST /chat                  Natural-language chat (calls orchestrator)
-GET  /products              Product catalog (filterable)
+GET  /                      Store web page
+GET  /products              Product catalog with sale prices (filterable)
 GET  /products/{id}         Product detail
 GET  /orders/{id}           Order detail & status
 GET  /analytics/dashboard   Sales KPIs + top products + low stock
@@ -87,6 +101,8 @@ curl -X POST http://localhost:8000/chat \
   -H "Content-Type: application/json" \
   -d '{"message": "Order 1 Sony headphones for customer CUST002", "show_routing": true}'
 ```
+
+For follow-ups such as "yes", send the earlier turns as `history`: up to 20 `{"role", "content"}` items in user/assistant pairs, oldest first.
 
 ## Architecture
 

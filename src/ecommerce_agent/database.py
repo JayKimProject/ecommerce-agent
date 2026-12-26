@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 DEFAULT_DB = Path.home() / ".ecommerce_agent" / "store.db"
@@ -278,6 +279,23 @@ def active_promotions(conn: sqlite3.Connection) -> list[dict]:
         ORDER BY pr.id
     """).fetchall()
     return [dict(r) for r in rows]
+
+
+def best_price(price: float, category_id: str | None, promotions: list[dict]) -> tuple[float, float, str | None]:
+    """(unit price, discount percent, promotion name) a customer pays right now.
+
+    Orders and the product list must both use this, so the price shown is the price charged.
+    """
+    # Best matching promotion only; discounts don't stack
+    best = max(
+        (p for p in promotions
+         if p["category_id"] in (None, category_id) and 0 < p["discount_percent"] < 100),
+        key=lambda p: p["discount_percent"],
+        default={"discount_percent": 0, "name": None},
+    )
+    amount = Decimal(str(price)) * (100 - Decimal(str(best["discount_percent"]))) / 100
+    amount = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return float(amount), best["discount_percent"], best["name"]
 
 
 def refundable_amount(conn: sqlite3.Connection, order_id: str) -> float:

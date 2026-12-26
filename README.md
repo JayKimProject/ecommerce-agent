@@ -107,7 +107,8 @@ Catalog    Inventory    Order    Customer     Marketing    Analytics
                               │
                          SQLite DB
                 (products, orders, inventory,
-                 customers, tickets, promotions)
+                 customers, tickets, promotions,
+                 refunds)
 ```
 
 ## Seed data

@@ -86,6 +86,14 @@ CREATE TABLE IF NOT EXISTS promotions (
     category_id      TEXT,
     is_active        INTEGER DEFAULT 1
 );
+
+CREATE TABLE IF NOT EXISTS refunds (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id   TEXT NOT NULL REFERENCES orders(id),
+    amount     REAL NOT NULL CHECK (amount > 0),
+    reason     TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+);
 """
 
 # ── Seed data ──────────────────────────────────────────────────────────────
@@ -93,6 +101,7 @@ CREATE TABLE IF NOT EXISTS promotions (
 def _seed(conn: sqlite3.Connection) -> None:
     now = datetime.utcnow()
     fmt = "%Y-%m-%d %H:%M:%S"
+    date_fmt = "%Y-%m-%d"
 
     # categories
     conn.executemany("INSERT OR IGNORE INTO categories VALUES (?,?,?)", [
@@ -209,13 +218,25 @@ def _seed(conn: sqlite3.Connection) -> None:
     conn.executemany(
         "INSERT OR IGNORE INTO promotions(id,name,description,discount_percent,start_date,end_date,category_id,is_active) VALUES (?,?,?,?,?,?,?,?)",
         [
-            (1,"Summer Electronics Sale","15% off all electronics",15.0, (now-timedelta(days=5)).strftime(fmt[:10]), (now+timedelta(days=25)).strftime(fmt[:10]),"CAT001",1),
-            (2,"Book Lovers Week",       "20% off all books",      20.0, (now-timedelta(days=2)).strftime(fmt[:10]), (now+timedelta(days=5)).strftime(fmt[:10]), "CAT003",1),
-            (3,"Winter Clearance",       "30% off clothing",       30.0, (now-timedelta(days=30)).strftime(fmt[:10]),(now-timedelta(days=1)).strftime(fmt[:10]), "CAT002",0),
+            (1,"Summer Electronics Sale","15% off all electronics",15.0, (now-timedelta(days=5)).strftime(date_fmt), (now+timedelta(days=25)).strftime(date_fmt),"CAT001",1),
+            (2,"Book Lovers Week",       "20% off all books",      20.0, (now-timedelta(days=2)).strftime(date_fmt), (now+timedelta(days=5)).strftime(date_fmt), "CAT003",1),
+            (3,"Winter Clearance",       "30% off clothing",       30.0, (now-timedelta(days=30)).strftime(date_fmt),(now-timedelta(days=1)).strftime(date_fmt), "CAT002",0),
         ],
     )
 
-    conn.commit()
+
+def _repair(conn: sqlite3.Connection) -> None:
+    """Undo damage earlier versions did to existing databases on every start."""
+    # Seeded orders have one line per product; later copies are duplicates.
+    conn.execute("""
+        DELETE FROM order_items
+        WHERE order_id IN ('ORD001','ORD002','ORD003','ORD004','ORD005',
+                           'ORD006','ORD007','ORD008','ORD009','ORD010')
+        AND id NOT IN (SELECT MIN(id) FROM order_items GROUP BY order_id, product_id)
+    """)
+    # Seeded promotion dates were stored as '2026-01-31 %', which SQLite can't parse.
+    for col in ("start_date", "end_date"):
+        conn.execute(f"UPDATE promotions SET {col} = substr({col}, 1, 10) WHERE {col} LIKE '____-__-__ %'")
 
 
 # ── Public helpers ─────────────────────────────────────────────────────────
@@ -229,11 +250,42 @@ def get_connection(db_path: Path | str = DEFAULT_DB) -> sqlite3.Connection:
 
 
 def init_db(db_path: Path | str = DEFAULT_DB) -> Path:
-    """Create schema and seed data if the DB is new."""
+    """Create the schema, and seed data only if the DB is new."""
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = get_connection(path)
-    conn.executescript(SCHEMA)
-    _seed(conn)
-    conn.close()
+    try:
+        conn.executescript(SCHEMA)
+        conn.execute("BEGIN IMMEDIATE")  # so two processes can't both seed
+        if conn.execute("SELECT 1 FROM products LIMIT 1").fetchone():
+            _repair(conn)
+        else:
+            _seed(conn)
+        conn.commit()
+    finally:
+        conn.close()
     return path
+
+
+def active_promotions(conn: sqlite3.Connection) -> list[dict]:
+    """Promotions running today. Every agent and the API must use this one query."""
+    rows = conn.execute("""
+        SELECT pr.*, c.name as category_name
+        FROM promotions pr
+        LEFT JOIN categories c ON pr.category_id = c.id
+        WHERE pr.is_active = 1
+        AND date('now') BETWEEN date(pr.start_date) AND date(pr.end_date)
+        ORDER BY pr.id
+    """).fetchall()
+    return [dict(r) for r in rows]
+
+
+def refundable_amount(conn: sqlite3.Connection, order_id: str) -> float:
+    """What was paid for an order, less refunds already recorded."""
+    paid = conn.execute(
+        "SELECT COALESCE(SUM(quantity * price), 0) FROM order_items WHERE order_id = ?", (order_id,)
+    ).fetchone()[0]
+    refunded = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) FROM refunds WHERE order_id = ?", (order_id,)
+    ).fetchone()[0]
+    return round(paid - refunded, 2)

@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..database import get_connection
+from ..database import active_promotions, get_connection
 from .base import BaseAgent, _tool
 
 
@@ -65,16 +65,13 @@ Write in an engaging, benefit-focused style. Highlight value, urgency, and custo
         today = now[:10]
         try:
             if name == "get_active_promotions":
-                rows = conn.execute("""
-                    SELECT pr.*, c.name as category_name
-                    FROM promotions pr
-                    LEFT JOIN categories c ON pr.category_id = c.id
-                    WHERE pr.is_active = 1 AND pr.end_date >= ?
-                """, (today,)).fetchall()
-                return json.dumps([dict(r) for r in rows])
+                return json.dumps(active_promotions(conn))
 
             if name == "create_promotion":
                 from datetime import timedelta
+                # Orders are charged this discount, so it must leave a price to pay
+                if not 0 < args["discount_percent"] < 100:
+                    return json.dumps({"error": "discount_percent must be more than 0 and less than 100"})
                 end_date = (datetime.now(timezone.utc) + timedelta(days=args.get("days_active", 7))).strftime("%Y-%m-%d")
                 conn.execute("""
                     INSERT INTO promotions(name,description,discount_percent,start_date,end_date,category_id,is_active)

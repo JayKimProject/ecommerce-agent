@@ -129,13 +129,14 @@ class Orchestrator:
             })
         return result
 
-    async def chat(self, user_message: str) -> tuple[str, list[dict]]:
+    async def chat(self, user_message: str, history: Optional[list[dict]] = None) -> tuple[str, list[dict]]:
         """
         Process a user message and return (response, routing_log).
         routing_log shows which specialist agents were invoked.
+        history is the earlier turns, oldest first, as {"role", "content"} text pairs.
         """
         self.routing_log = []
-        messages: list[dict] = [{"role": "user", "content": user_message}]
+        messages: list[dict] = [*(history or []), {"role": "user", "content": user_message}]
 
         while True:
             response = await self._client.messages.create(

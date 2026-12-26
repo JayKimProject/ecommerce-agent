@@ -4,10 +4,9 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime, timezone
-from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from ..database import active_promotions, get_connection, refundable_amount
+from ..database import active_promotions, best_price, get_connection, refundable_amount
 from .base import BaseAgent, _tool
 
 _STATUS_ETA = {
@@ -16,12 +15,6 @@ _STATUS_ETA = {
     "delivered":  "Delivered",
     "cancelled":  "N/A",
 }
-
-
-def _discounted(price: float, percent: float) -> float:
-    """Unit price after a percentage discount, rounded to the cent."""
-    amount = Decimal(str(price)) * (100 - Decimal(str(percent))) / 100
-    return float(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 class OrderAgent(BaseAgent):
@@ -126,13 +119,7 @@ prices and total it returns and never discount them again. Provide clear order s
                     ).fetchone()
                     if not stock or stock["quantity"] < qty:
                         return json.dumps({"error": f"Insufficient stock for {prod['name']} (requested {qty}, available {stock['quantity'] if stock else 0})"})
-                    # Best matching promotion only; discounts don't stack
-                    percent = max(
-                        (p["discount_percent"] for p in promotions
-                         if p["category_id"] in (None, prod["category_id"]) and 0 < p["discount_percent"] < 100),
-                        default=0,
-                    )
-                    price = _discounted(prod["price"], percent)
+                    price, percent, _ = best_price(prod["price"], prod["category_id"], promotions)
                     order_items.append({
                         "product_id": pid, "quantity": qty,
                         "list_price": prod["price"], "discount_percent": percent,

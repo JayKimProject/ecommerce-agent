@@ -89,7 +89,6 @@ class Orchestrator:
             "analytics_agent":        AnalyticsAgent(db_path, key),
         }
         self._wire_peers()
-        self.routing_log: list[dict] = []
 
     def _wire_peers(self) -> None:
         """Inject direct peer references so agents can call each other without
@@ -113,29 +112,32 @@ class Orchestrator:
             "analytics_agent": a["analytics_agent"],
         })
 
-    async def _call_specialist(self, agent_name: str, query: str) -> str:
+    async def _call_specialist(self, agent_name: str, query: str, log: list[dict]) -> str:
         agent = self._agents.get(agent_name)
         if not agent:
             return f"Unknown agent: {agent_name}"
         logger.info("→ %s: %s", agent_name, query[:80])
-        self.routing_log.append({"agent": agent_name, "query": query})
+        log.append({"agent": agent_name, "query": query})
         result = await agent.process(query)
         # Bubble up any peer-to-peer calls the specialist made
         for peer_call in agent.peer_log:
-            self.routing_log.append({
+            log.append({
                 "agent": f"  {peer_call['from']} ──▶ {peer_call['to']}",
                 "query": peer_call["query"],
                 "peer": True,
             })
         return result
 
-    async def chat(self, user_message: str, history: Optional[list[dict]] = None) -> tuple[str, list[dict]]:
+    async def chat(
+        self, user_message: str, history: Optional[list[dict]] = None, log: Optional[list[dict]] = None,
+    ) -> tuple[str, list[dict]]:
         """
         Process a user message and return (response, routing_log).
         routing_log shows which specialist agents were invoked.
         history is the earlier turns, oldest first, as {"role", "content"} text pairs.
+        Pass an empty list as log to see which agents had started if this raises.
         """
-        self.routing_log = []
+        log = [] if log is None else log
         messages: list[dict] = [*(history or []), {"role": "user", "content": user_message}]
 
         while True:
@@ -150,14 +152,14 @@ class Orchestrator:
 
             if response.stop_reason == "end_turn":
                 text = "\n".join(b.text for b in response.content if hasattr(b, "text"))
-                return text, list(self.routing_log)
+                return text, log
 
             if response.stop_reason == "tool_use":
                 results = []
                 for block in response.content:
                     if block.type == "tool_use":
                         specialist_response = await self._call_specialist(
-                            block.name, block.input.get("query", "")
+                            block.name, block.input.get("query", ""), log
                         )
                         results.append({
                             "type": "tool_result",
@@ -166,6 +168,10 @@ class Orchestrator:
                         })
                 messages.append({"role": "user", "content": results})
             else:
-                break
-
-        return "No response.", []
+                # Cut off (max_tokens, refusal...): keep the text, and warn if agents had started
+                text = "\n".join(b.text for b in response.content if hasattr(b, "text"))
+                notice = "This reply was cut short."
+                if log:
+                    notice += (" Part of your request may already be done, so ask what happened "
+                               "before repeating an order or refund.")
+                return f"{text}\n\n{notice}".strip(), log

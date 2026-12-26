@@ -57,7 +57,7 @@ ecommerce-agent agents
 ## Store web page
 
 ```bash
-ecommerce-agent serve --host 127.0.0.1
+ecommerce-agent serve
 ```
 
 Open http://127.0.0.1:8000/ to browse products at today's sale prices, order from a cart and chat with the store.
@@ -66,7 +66,9 @@ Open http://127.0.0.1:8000/ to browse products at today's sale prices, order fro
 - **Without a key**, chat runs in sample mode: replies are labelled "Sample reply" and chat orders or changes nothing.
 - **The cart works with or without a key.** Placing an order saves it in the store database and lowers the stock. No payment is taken: there is no payment provider. If a price changes first, the customer sees the new total before ordering.
 
-`GET /health` reports the current mode as `chat_mode`. The page has no login, so keep it on `127.0.0.1` unless you mean to let others use it.
+`GET /health` reports the current mode as `chat_mode`.
+
+The store has no login, so `serve` only answers on this computer and refuses requests from other websites. To let other devices connect, add `--host 0.0.0.0`; anyone who can reach it can then see orders, place them and use your API credit.
 
 ## Multi-agent coordination
 

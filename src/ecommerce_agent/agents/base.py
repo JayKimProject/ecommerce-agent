@@ -92,9 +92,10 @@ class BaseAgent(ABC):
                         })
                 messages.append({"role": "user", "content": results})
             else:
-                break
-
-        return "No response."
+                # Cut off (max_tokens, refusal...): tools may already have saved something
+                text = "\n".join(b.text for b in response.content if hasattr(b, "text"))
+                return (f"{text}\n\n[This reply was cut short ({response.stop_reason}). Actions may already be done: "
+                        "check the records before repeating any.]").strip()
 
 
 def _tool(name: str, description: str, properties: dict, required: list[str] | None = None) -> dict:

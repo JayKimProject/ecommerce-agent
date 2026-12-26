@@ -7,11 +7,11 @@ import os
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Optional
+from urllib.parse import urlsplit
 
 import anthropic
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .agents.order import OrderError, create_order
@@ -27,7 +27,28 @@ app = FastAPI(
     version="0.1.0",
 )
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+@app.middleware("http")
+async def keep_other_sites_out(request: Request, call_next):
+    """There is no login, so other websites open in the owner's browser must not reach the store."""
+    host = request.headers.get("host", "")
+    origin = request.headers.get("origin")  # browsers send it; curl and scripts don't
+    # `serve` sets this on a local address. Stops a site whose name was pointed at this computer.
+    if os.environ.get("ECOMMERCE_LOCAL_ONLY") and _host_name(host) not in LOCAL_HOSTS:
+        return JSONResponse({"detail": "This store only answers on this computer."}, status_code=403)
+    if origin is not None and request.method not in ("GET", "HEAD") and urlsplit(origin).netloc.lower() != host.lower():
+        return JSONResponse({"detail": "Other websites can't use this store."}, status_code=403)
+    return await call_next(request)
+
+
+def _host_name(host: str) -> str:
+    try:
+        return urlsplit(f"//{host}").hostname or ""
+    except ValueError:
+        return ""
+
 
 _INDEX = Path(__file__).parent / "static" / "index.html"
 _PAGE_HEADERS = {
@@ -136,12 +157,13 @@ async def health():
 async def chat(req: ChatRequest):
     if chat_mode() == "sample":
         return ChatResponse(response=sample_reply(req.message, await list_products()), sample=True)
-    orch = get_orchestrator()
+    log: list[dict] = []
     try:
-        response, log = await orch.chat(req.message, [t.model_dump() for t in req.history])
+        response, log = await get_orchestrator().chat(req.message, [t.model_dump() for t in req.history], log)
     except anthropic.AnthropicError as exc:
         logger.exception("Chat failed")
-        raise HTTPException(status_code=502, detail=_chat_error(exc, bool(orch.routing_log))) from exc
+        # The page only offers to send the message again when no agent had started
+        return JSONResponse({"detail": _chat_error(exc, bool(log)), "safe_to_retry": not log}, status_code=502)
     return ChatResponse(
         response=response,
         agents_used=[e["agent"] for e in log] if req.show_routing else [],

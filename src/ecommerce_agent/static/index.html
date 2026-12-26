@@ -711,26 +711,43 @@ function trimmedHistory() {
   return turns;
 }
 
-async function errorText(res) {
-  if (res.status === 422) return "The store could not accept that message. Shorten it, or reload the page to start a new conversation.";
+// What to say, and whether sending the message again could repeat an order
+async function chatError(res) {
+  if (res.status === 422) return ["The store could not accept that message. Shorten it, or reload the page to start a new conversation.", true];
   try {
-    const { detail } = await res.json();
-    if (typeof detail === "string") return detail;
+    const { detail, safe_to_retry } = await res.json();
+    if (typeof detail === "string") return [detail, safe_to_retry === true];
   } catch { /* not JSON */ }
-  return `The store server had a problem (error ${res.status}). ${mode === "live" ? CHECK_FIRST : ""}`;
+  return [`The store server had a problem (error ${res.status}). ${mode === "live" ? CHECK_FIRST : ""}`, false];
 }
 const CHECK_FIRST = "Your request may have gone through, so ask what happened before repeating an order or refund.";
 
-function addFault(text, message) {
+const ASK_WHAT_HAPPENED = "What happened with my last message? Check the store's records for any order, cancellation or refund it made, and tell me. Do not repeat or change anything.";
+
+function addFault(text, message, safe = true) {
   const fault = el("div", "fault");
   fault.append(el("p", "", text));
-  const again = button("Send again", () => {
-    if (busy) return;
-    fault.remove();
-    $("message").focus();
-    deliver(message);
-  });
-  fault.append(again);
+  // Sample chat saves nothing, so repeating it is always safe
+  if (safe || mode !== "live") {
+    fault.append(button("Send again", () => {
+      if (busy) return;
+      fault.remove();
+      $("message").focus();
+      deliver(message);
+    }));
+  } else {
+    // An order may be saved. Remember the message, so the store knows what is being asked about.
+    history.push({ role: "user", content: message },
+      { role: "assistant", content: "[The reply to this message was lost. Part of the request may already be done.]" });
+    loadProducts();
+    fault.append(button("Ask what happened", event => {
+      if (busy) return;
+      event.currentTarget.remove();
+      $("message").focus();
+      addTurn("me", el("div", "text", ASK_WHAT_HAPPENED));
+      deliver(ASK_WHAT_HAPPENED);
+    }));
+  }
   addToLog(fault);
 }
 
@@ -758,12 +775,12 @@ async function deliver(message) {
         body: JSON.stringify({ message, show_routing: true, history: trimmedHistory() }),
       });
     } catch {
-      addFault(`The connection to the store was lost. ${mode === "live" ? CHECK_FIRST : ""}`, message);
+      addFault(`The connection to the store was lost. ${mode === "live" ? CHECK_FIRST : ""}`, message, false);
       return;
     }
-    if (!res.ok) { addFault(await errorText(res), message); return; }
+    if (!res.ok) { const [text, safe] = await chatError(res); addFault(text, message, safe); return; }
     const data = await res.json();
-    if (!data.response.trim()) { addFault(`The store sent an empty reply. ${CHECK_FIRST}`, message); return; }
+    if (!data.response.trim()) { addFault(`The store sent an empty reply. ${CHECK_FIRST}`, message, false); return; }
 
     const turn = addTurn("store", formatted(data.response), data.sample ? "sample" : "");
     if (data.agents_used.length) turn.append(el("p", "by", `Answered by ${agentNames(data.agents_used).join(", ")}`));
@@ -773,7 +790,7 @@ async function deliver(message) {
       loadProducts();  // an order may have changed the stock
     }
   } catch {
-    addFault(`The store's reply could not be read. ${mode === "live" ? CHECK_FIRST : ""}`, message);
+    addFault(`The store's reply could not be read. ${mode === "live" ? CHECK_FIRST : ""}`, message, false);
   } finally {
     clearTimeout(slow);
     setBusy(false);

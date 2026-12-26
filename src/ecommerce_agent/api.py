@@ -1,17 +1,20 @@
 """FastAPI HTTP server — REST endpoints + streaming chat."""
 from __future__ import annotations
 
+import json
 import logging
 import os
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Optional
+from urllib.parse import urlsplit
 
 import anthropic
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, field_validator
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .agents.order import OrderError, create_order
 from .database import active_promotions, best_price, get_connection, init_db, DEFAULT_DB
 from .orchestrator import Orchestrator
 from .sample import sample_reply
@@ -24,7 +27,28 @@ app = FastAPI(
     version="0.1.0",
 )
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+@app.middleware("http")
+async def keep_other_sites_out(request: Request, call_next):
+    """There is no login, so other websites open in the owner's browser must not reach the store."""
+    host = request.headers.get("host", "")
+    origin = request.headers.get("origin")  # browsers send it; curl and scripts don't
+    # `serve` sets this on a local address. Stops a site whose name was pointed at this computer.
+    if os.environ.get("ECOMMERCE_LOCAL_ONLY") and _host_name(host) not in LOCAL_HOSTS:
+        return JSONResponse({"detail": "This store only answers on this computer."}, status_code=403)
+    if origin is not None and request.method not in ("GET", "HEAD") and urlsplit(origin).netloc.lower() != host.lower():
+        return JSONResponse({"detail": "Other websites can't use this store."}, status_code=403)
+    return await call_next(request)
+
+
+def _host_name(host: str) -> str:
+    try:
+        return urlsplit(f"//{host}").hostname or ""
+    except ValueError:
+        return ""
+
 
 _INDEX = Path(__file__).parent / "static" / "index.html"
 _PAGE_HEADERS = {
@@ -56,6 +80,8 @@ def chat_mode() -> str:
 MAX_MESSAGE_CHARS = 4_000
 MAX_HISTORY_TURNS = 20
 MAX_HISTORY_CHARS = 40_000
+MAX_ORDER_LINES = 50
+MAX_LINE_QUANTITY = 1_000
 
 
 def _not_blank(text: str) -> str:
@@ -94,6 +120,21 @@ class ChatResponse(BaseModel):
     sample: bool = False
 
 
+class OrderLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # prices are the server's business
+
+    product_id: str = Field(min_length=1, max_length=64)
+    quantity: int = Field(strict=True, ge=1, le=MAX_LINE_QUANTITY)
+
+
+class OrderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    customer_id: str = Field(min_length=1, max_length=64)
+    items: list[OrderLine] = Field(min_length=1, max_length=MAX_ORDER_LINES)
+    expected_total: Decimal = Field(ge=0, max_digits=12, decimal_places=2)  # what the customer saw
+
+
 # ── Routes ─────────────────────────────────────────────────────────────────
 
 @app.on_event("startup")
@@ -116,12 +157,13 @@ async def health():
 async def chat(req: ChatRequest):
     if chat_mode() == "sample":
         return ChatResponse(response=sample_reply(req.message, await list_products()), sample=True)
-    orch = get_orchestrator()
+    log: list[dict] = []
     try:
-        response, log = await orch.chat(req.message, [t.model_dump() for t in req.history])
+        response, log = await get_orchestrator().chat(req.message, [t.model_dump() for t in req.history], log)
     except anthropic.AnthropicError as exc:
         logger.exception("Chat failed")
-        raise HTTPException(status_code=502, detail=_chat_error(exc, bool(orch.routing_log))) from exc
+        # The page only offers to send the message again when no agent had started
+        return JSONResponse({"detail": _chat_error(exc, bool(log)), "safe_to_retry": not log}, status_code=502)
     return ChatResponse(
         response=response,
         agents_used=[e["agent"] for e in log] if req.show_routing else [],
@@ -142,6 +184,65 @@ def _chat_error(exc: Exception, agents_started: bool) -> str:
         # An agent may have saved an order or refund before the failure
         text += " Part of your request may already be done, so ask what happened before repeating an order or refund."
     return text
+
+
+# ── Cart checkout ──────────────────────────────────────────────────────────
+
+async def _require_json(request: Request) -> None:
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Send the order as application/json.")
+    try:  # Python reads NaN and broken text that can't be sent back in an error reply
+        json.dumps(await request.json(), allow_nan=False, ensure_ascii=False).encode()
+    except ValueError:
+        raise HTTPException(status_code=422, detail="The order is not valid JSON.") from None
+
+
+@app.post("/orders", dependencies=[Depends(_require_json)])
+def place_order(req: OrderRequest, idempotency_key: str = Header(min_length=16, max_length=64)):
+    """Save an order at today's prices. No payment is taken.
+
+    Repeating a request with the same Idempotency-Key returns the first order. The reply leaves
+    out the customer's details, because anyone could type a customer number.
+    """
+    request = json.dumps(req.model_dump(mode="json"), sort_keys=True)
+    conn = get_connection(_db_path)
+    try:
+        # One write transaction for every check and the order itself; closing without a commit undoes it
+        conn.execute("BEGIN IMMEDIATE")
+        earlier = conn.execute(
+            "SELECT order_id, request FROM order_requests WHERE idempotency_key = ?", (idempotency_key,)
+        ).fetchone()
+        if earlier:
+            order_id = earlier["order_id"]
+            if earlier["request"] != request:
+                raise HTTPException(status_code=409, detail=(
+                    f"Your earlier order was already saved as {order_id}, so this changed one was not. "
+                    "Take out anything you already ordered before you order again."))
+        else:
+            placed = create_order(conn, req.customer_id, [line.model_dump() for line in req.items])
+            if Decimal(str(placed["total"])) != req.expected_total:
+                raise HTTPException(status_code=409, detail=(
+                    f"The total is now ${placed['total']:,.2f}, not ${req.expected_total:,.2f}. Nothing was ordered. "
+                    "Check the new total before you order again."))
+            order_id = placed["order_id"]
+            conn.execute(
+                "INSERT INTO order_requests(idempotency_key,order_id,request) VALUES (?,?,?)",
+                (idempotency_key, order_id, request),
+            )
+            conn.commit()
+        status = conn.execute("SELECT status FROM orders WHERE id = ?", (order_id,)).fetchone()["status"]
+        items = [dict(row) for row in conn.execute("""
+            SELECT oi.product_id, p.name as product_name, oi.quantity, oi.price as unit_price,
+                   ROUND(oi.quantity * oi.price, 2) as subtotal
+            FROM order_items oi JOIN products p ON oi.product_id = p.id
+            WHERE oi.order_id = ? ORDER BY oi.id
+        """, (order_id,))]
+        return {"order_id": order_id, "status": status, "items": items,
+                "total": round(sum(i["subtotal"] for i in items), 2)}
+    except OrderError as exc:
+        raise HTTPException(status_code=exc.status, detail=f"{exc}. Nothing was ordered.") from exc
+    finally:
+        conn.close()
 
 
 # ── Read-only data endpoints ───────────────────────────────────────────────

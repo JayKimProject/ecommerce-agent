@@ -95,6 +95,14 @@ CREATE TABLE IF NOT EXISTS refunds (
     reason     TEXT,
     created_at TEXT DEFAULT (datetime('now'))
 );
+
+-- One row per cart checkout, so a repeated request finds its order instead of placing another
+CREATE TABLE IF NOT EXISTS order_requests (
+    idempotency_key TEXT PRIMARY KEY,
+    order_id        TEXT NOT NULL REFERENCES orders(id),
+    request         TEXT NOT NULL,
+    created_at      TEXT DEFAULT (datetime('now'))
+);
 """
 
 # ── Seed data ──────────────────────────────────────────────────────────────

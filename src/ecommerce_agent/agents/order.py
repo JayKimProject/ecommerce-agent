@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +16,86 @@ _STATUS_ETA = {
     "delivered":  "Delivered",
     "cancelled":  "N/A",
 }
+
+
+class OrderError(ValueError):
+    """An order that can't be placed. The message is safe to show the customer."""
+
+    def __init__(self, message: str, status: int):
+        super().__init__(message)
+        self.status = status  # HTTP status for the API
+
+
+def create_order(conn: sqlite3.Connection, customer_id: str, items: list[dict]) -> dict:
+    """Price and save an order. The agent and the store page's cart must both use this.
+
+    The caller must hold the write lock (BEGIN IMMEDIATE) so stock and prices can't change
+    before the order is saved, and must commit, or close the connection to undo everything.
+    """
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+    # Merge repeated products so stock is checked against the full quantity
+    quantities: dict[str, int] = {}
+    for item in items:
+        qty = item["quantity"]
+        if type(qty) is not int or qty < 1:
+            raise OrderError(f"Quantity for {item['product_id']} must be a whole number of at least 1", 422)
+        quantities[item["product_id"]] = quantities.get(item["product_id"], 0) + qty
+    if not quantities:
+        raise OrderError("An order needs at least one item", 422)
+
+    # Validate customer
+    customer = conn.execute(
+        "SELECT id, name FROM customers WHERE id = ?", (customer_id,)
+    ).fetchone()
+    if not customer:
+        raise OrderError(f"Customer {customer_id} not found", 404)
+
+    # Validate and price items
+    promotions = active_promotions(conn)
+    order_items = []
+    for pid, qty in quantities.items():
+        prod = conn.execute(
+            "SELECT id, category_id, name, price FROM products WHERE id = ? AND is_active = 1",
+            (pid,),
+        ).fetchone()
+        if not prod:
+            raise OrderError(f"Product {pid} not found", 404)
+        stock = conn.execute(
+            "SELECT quantity FROM inventory WHERE product_id = ?", (pid,)
+        ).fetchone()
+        if not stock or stock["quantity"] < qty:
+            raise OrderError(f"Insufficient stock for {prod['name']} (requested {qty}, available {stock['quantity'] if stock else 0})", 409)
+        price, percent, _ = best_price(prod["price"], prod["category_id"], promotions)
+        order_items.append({
+            "product_id": pid, "quantity": qty,
+            "list_price": prod["price"], "discount_percent": percent,
+            "unit_price": price, "subtotal": round(qty * price, 2),
+        })
+
+    # Create order
+    order_id = f"ORD{uuid.uuid4().hex[:6].upper()}"
+    conn.execute(
+        "INSERT INTO orders(id,customer_id,status,shipping_address,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+        (order_id, customer_id, "processing", f"Address of {customer['name']}", now, now),
+    )
+    for item in order_items:
+        conn.execute(
+            "INSERT INTO order_items(order_id,product_id,quantity,price) VALUES (?,?,?,?)",
+            (order_id, item["product_id"], item["quantity"], item["unit_price"]),
+        )
+        conn.execute(
+            "UPDATE inventory SET quantity = quantity - ?, last_updated = ? WHERE product_id = ?",
+            (item["quantity"], now, item["product_id"]),
+        )
+    return {
+        "order_id": order_id,
+        "customer": customer["name"],
+        "total": round(sum(i["subtotal"] for i in order_items), 2),
+        "status": "processing",
+        "eta": _STATUS_ETA["processing"],
+        "items": order_items,
+    }
 
 
 class OrderAgent(BaseAgent):
@@ -84,72 +165,13 @@ prices and total it returns and never discount them again. Provide clear order s
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         try:
             if name == "create_order":
-                # Merge repeated products so stock is checked against the full quantity
-                quantities: dict[str, int] = {}
-                for item in args["items"]:
-                    qty = item["quantity"]
-                    if type(qty) is not int or qty < 1:
-                        return json.dumps({"error": f"Quantity for {item['product_id']} must be a whole number of at least 1"})
-                    quantities[item["product_id"]] = quantities.get(item["product_id"], 0) + qty
-                if not quantities:
-                    return json.dumps({"error": "An order needs at least one item"})
-
-                # Hold the write lock from the stock check until the order is saved
                 conn.execute("BEGIN IMMEDIATE")
-
-                # Validate customer
-                customer = conn.execute(
-                    "SELECT id, name FROM customers WHERE id = ?", (args["customer_id"],)
-                ).fetchone()
-                if not customer:
-                    return json.dumps({"error": f"Customer {args['customer_id']} not found"})
-
-                # Validate and price items
-                promotions = active_promotions(conn)
-                order_items = []
-                for pid, qty in quantities.items():
-                    prod = conn.execute(
-                        "SELECT id, category_id, name, price FROM products WHERE id = ? AND is_active = 1",
-                        (pid,),
-                    ).fetchone()
-                    if not prod:
-                        return json.dumps({"error": f"Product {pid} not found"})
-                    stock = conn.execute(
-                        "SELECT quantity FROM inventory WHERE product_id = ?", (pid,)
-                    ).fetchone()
-                    if not stock or stock["quantity"] < qty:
-                        return json.dumps({"error": f"Insufficient stock for {prod['name']} (requested {qty}, available {stock['quantity'] if stock else 0})"})
-                    price, percent, _ = best_price(prod["price"], prod["category_id"], promotions)
-                    order_items.append({
-                        "product_id": pid, "quantity": qty,
-                        "list_price": prod["price"], "discount_percent": percent,
-                        "unit_price": price, "subtotal": round(qty * price, 2),
-                    })
-
-                # Create order
-                order_id = f"ORD{uuid.uuid4().hex[:6].upper()}"
-                conn.execute(
-                    "INSERT INTO orders(id,customer_id,status,shipping_address,created_at,updated_at) VALUES (?,?,?,?,?,?)",
-                    (order_id, args["customer_id"], "processing", f"Address of {customer['name']}", now, now),
-                )
-                for item in order_items:
-                    conn.execute(
-                        "INSERT INTO order_items(order_id,product_id,quantity,price) VALUES (?,?,?,?)",
-                        (order_id, item["product_id"], item["quantity"], item["unit_price"]),
-                    )
-                    conn.execute(
-                        "UPDATE inventory SET quantity = quantity - ?, last_updated = ? WHERE product_id = ?",
-                        (item["quantity"], now, item["product_id"]),
-                    )
+                try:
+                    placed = create_order(conn, args["customer_id"], args["items"])
+                except OrderError as exc:
+                    return json.dumps({"error": str(exc)})
                 conn.commit()
-                return json.dumps({
-                    "order_id": order_id,
-                    "customer": customer["name"],
-                    "total": round(sum(i["subtotal"] for i in order_items), 2),
-                    "status": "processing",
-                    "eta": _STATUS_ETA["processing"],
-                    "items": order_items,
-                })
+                return json.dumps(placed)
 
             if name == "get_order":
                 order = conn.execute(

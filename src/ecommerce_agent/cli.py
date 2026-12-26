@@ -101,12 +101,16 @@ def chat(db: str, api_key: Optional[str]) -> None:
 
 
 @main.command()
-@click.option("--host", default="0.0.0.0", show_default=True)
+@click.option("--host", default="127.0.0.1", show_default=True, help="Use 0.0.0.0 to let other devices connect.")
 @click.option("--port", default=8000, show_default=True, type=int)
 @click.option("--db", default=str(DEFAULT_DB), show_default=True, envvar="ECOMMERCE_DB")
 def serve(host: str, port: int, db: str) -> None:
     """Start the FastAPI HTTP server."""
     os.environ["ECOMMERCE_DB"] = str(init_db(db))
+    local = host.lower() in {"localhost", "127.0.0.1", "::1"}
+    os.environ["ECOMMERCE_LOCAL_ONLY"] = "1" if local else ""
+    if not local:
+        console.print("[bold red]Other devices can reach this store, and it has no login.[/bold red]")
     console.print(f"[bold]E-Commerce API[/bold]  http://{host}:{port}")
     console.print(f"[dim]Docs → http://{host}:{port}/docs[/dim]")
     uvicorn.run("ecommerce_agent.api:app", host=host, port=port, reload=False)
